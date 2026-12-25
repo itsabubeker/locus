@@ -1,0 +1,158 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Locus" Width="1120" Height="720" MinWidth="820" MinHeight="480"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource Canvas}" Foreground="{DynamicResource Text}"
+        FontFamily="Segoe UI" FontSize="14"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="32" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1"
+                      CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
+    <Grid x:Name="Root">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="232"/>
+            <ColumnDefinition/>
+        </Grid.ColumnDefinitions>
+
+        <Border Background="{DynamicResource Sidebar}">
+            <DockPanel Margin="12,20,4,0">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,0,0,20">
+                    <Image Source="{DynamicResource Logo}" Width="24" Height="24"/>
+                    <TextBlock Text="Locus" FontSize="15" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Visible" Focusable="False">
+                    <StackPanel x:Name="SidebarItems" Margin="0,0,0,16"/>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Column="1" Margin="36,40,16,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition/>
+            </Grid.RowDefinitions>
+            <DockPanel Margin="0,0,20,0" Height="36">
+                <Button x:Name="SearchButton" DockPanel.Dock="Right" Style="{DynamicResource SearchButton}"
+                        AutomationProperties.Name="Find a task or project"/>
+                <StackPanel x:Name="Heading" Orientation="Horizontal"/>
+            </DockPanel>
+
+            <UniformGrid x:Name="ColumnHeads" Grid.Row="1" Rows="1" Margin="-10,22,10,0">
+                <StackPanel Margin="10,0">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="To do" Style="{DynamicResource ColumnTitle}"/>
+                        <Border Background="{DynamicResource TodoSoft}" Style="{DynamicResource CountPill}">
+                            <TextBlock x:Name="TodoCount" Foreground="{DynamicResource Todo}" Style="{DynamicResource Count}"/>
+                        </Border>
+                    </StackPanel>
+                    <Border Background="{DynamicResource TodoLine}" Style="{DynamicResource ColumnLine}"/>
+                </StackPanel>
+                <StackPanel Margin="10,0">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Doing" Style="{DynamicResource ColumnTitle}"/>
+                        <Border Background="{DynamicResource DoingSoft}" Style="{DynamicResource CountPill}">
+                            <TextBlock x:Name="DoingCount" Foreground="{DynamicResource Doing}" Style="{DynamicResource Count}"/>
+                        </Border>
+                    </StackPanel>
+                    <Border Background="{DynamicResource DoingLine}" Style="{DynamicResource ColumnLine}"/>
+                </StackPanel>
+                <StackPanel Margin="10,0">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Done" Style="{DynamicResource ColumnTitle}"/>
+                        <Border Background="{DynamicResource DoneSoft}" Style="{DynamicResource CountPill}">
+                            <TextBlock x:Name="DoneCount" Foreground="{DynamicResource Done}" Style="{DynamicResource Count}"/>
+                        </Border>
+                    </StackPanel>
+                    <Border Background="{DynamicResource DoneLine}" Style="{DynamicResource ColumnLine}"/>
+                </StackPanel>
+            </UniformGrid>
+
+            <ScrollViewer x:Name="Scroller" Grid.Row="2" VerticalScrollBarVisibility="Visible" Focusable="False" Margin="0,2,0,0">
+                <Grid Margin="0,14,12,28">
+                    <TextBlock x:Name="BoardHint" Style="{DynamicResource Muted}"/>
+                    <StackPanel x:Name="Lanes"/>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+
+        <Border x:Name="Toast" Grid.Column="1" Visibility="Collapsed" Style="{DynamicResource Toast}">
+            <DockPanel>
+                <Button x:Name="ToastUndo" DockPanel.Dock="Right" Content="Undo" ToolTip="Ctrl+Z" Style="{DynamicResource TextButton}"/>
+                <TextBlock x:Name="ToastText" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+
+        <Canvas x:Name="DragLayer" Grid.ColumnSpan="2" IsHitTestVisible="False"/>
+
+        <Grid x:Name="Overlay" Grid.ColumnSpan="2" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle"
+              KeyboardNavigation.ControlTabNavigation="Cycle">
+            <Border x:Name="Scrim" Background="{DynamicResource Scrim}"/>
+
+            <Border x:Name="EditorPanel" Width="560" VerticalAlignment="Center" Style="{DynamicResource Panel}" Padding="28,24,28,20">
+                <StackPanel>
+                    <DockPanel>
+                        <Button x:Name="EditClose" DockPanel.Dock="Right" Content="&#xE8BB;" Style="{DynamicResource Icon}"
+                                ToolTip="Close (Esc)" AutomationProperties.Name="Close" VerticalAlignment="Top" TabIndex="9"/>
+                        <TextBox x:Name="EditTitle" Style="{DynamicResource PlainInput}" Tag="Title" FontSize="19" FontWeight="SemiBold"
+                                 TextWrapping="Wrap" MaxHeight="110" AutomationProperties.Name="Title" TabIndex="0"/>
+                    </DockPanel>
+                    <TextBox x:Name="EditNotes" Style="{DynamicResource PlainInput}" Tag="Notes" Margin="0,14,0,0"
+                             AcceptsReturn="True" TextWrapping="Wrap" MinHeight="96" MaxHeight="260"
+                             VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Notes" TabIndex="1"/>
+                    <Border Height="1" Background="{DynamicResource Line}" Margin="0,16"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="88"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="40"/>
+                            <RowDefinition Height="40"/>
+                            <RowDefinition Height="40"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Status" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <RadioButton x:Name="EditTodo" Content="To do" Style="{DynamicResource Segment}" Foreground="{DynamicResource Todo}" Background="{DynamicResource TodoSoft}" TabIndex="2"/>
+                            <RadioButton x:Name="EditDoing" Content="Doing" Style="{DynamicResource Segment}" Foreground="{DynamicResource Doing}" Background="{DynamicResource DoingSoft}" TabIndex="3"/>
+                            <RadioButton x:Name="EditDone" Content="Done" Style="{DynamicResource Segment}" Foreground="{DynamicResource Done}" Background="{DynamicResource DoneSoft}" TabIndex="4"/>
+                        </StackPanel>
+                        <TextBlock Grid.Row="1" Text="Project" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                        <Button x:Name="EditProject" Grid.Row="1" Grid.Column="1" Style="{DynamicResource Picker}"
+                                AutomationProperties.Name="Project" TabIndex="5"/>
+                        <TextBlock Grid.Row="2" Text="Tags" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                        <TextBox x:Name="EditTags" Grid.Row="2" Grid.Column="1" Style="{DynamicResource PlainInput}" Tag="urgent design"
+                                 Margin="10,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Tags, separated by spaces" TabIndex="6"/>
+                    </Grid>
+                    <DockPanel Margin="0,16,0,0">
+                        <Button x:Name="EditDelete" Content="Delete" Style="{DynamicResource DangerButton}" Margin="-10,0,0,0" TabIndex="7"/>
+                        <TextBlock x:Name="EditCreated" Style="{DynamicResource Muted}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="JumpPanel" Width="560" VerticalAlignment="Top" Margin="0,90,0,20" Style="{DynamicResource Panel}" Padding="10,16,10,10">
+                <DockPanel>
+                    <TextBox x:Name="JumpInput" DockPanel.Dock="Top" Style="{DynamicResource PlainInput}" Tag="Find a task or project"
+                             FontSize="17" Margin="12,0,12,14" AutomationProperties.Name="Find a task or project"/>
+                    <TextBlock x:Name="JumpEmpty" DockPanel.Dock="Top" Style="{DynamicResource Muted}" Margin="12,0,0,10"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <ListBox x:Name="JumpResults" Style="{DynamicResource SuggestionList}" ItemTemplate="{DynamicResource SuggestionRow}"
+                                 AutomationProperties.Name="Results"/>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <StackPanel x:Name="CaptionButtons" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+            <Button Content="&#xE921;" ToolTip="Minimize" AutomationProperties.Name="Minimize"
+                    Command="{x:Static SystemCommands.MinimizeWindowCommand}" Style="{DynamicResource CaptionButton}"/>
+            <Button x:Name="MaximizeButton" AutomationProperties.Name="Maximize or restore"
+                    Command="{x:Static SystemCommands.MaximizeWindowCommand}" Style="{DynamicResource CaptionButton}"/>
+            <Button Content="&#xE8BB;" ToolTip="Close" AutomationProperties.Name="Close"
+                    Command="{x:Static SystemCommands.CloseWindowCommand}" Style="{DynamicResource CloseButton}"/>
+        </StackPanel>
+    </Grid>
+</Window>

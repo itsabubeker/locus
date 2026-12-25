@@ -1,0 +1,26 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="Canvas" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Sidebar" Color="#F6F6F9"/>
+    <SolidColorBrush x:Key="Raised" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Hover" Color="#EEEEF2"/>
+    <SolidColorBrush x:Key="Line" Color="#E3E3E9"/>
+    <SolidColorBrush x:Key="Text" Color="#1B1B1F"/>
+    <SolidColorBrush x:Key="TextMuted" Color="#696974"/>
+    <SolidColorBrush x:Key="Accent" Color="#4A5FE0"/>
+    <SolidColorBrush x:Key="AccentSoft" Color="#E6E9FD"/>
+
+    <!-- Board columns. "Soft" is the tint behind the count. -->
+    <SolidColorBrush x:Key="Todo" Color="#4A5FE0"/>
+    <SolidColorBrush x:Key="TodoSoft" Color="#E9ECFE"/>
+    <SolidColorBrush x:Key="Doing" Color="#9A5B00"/>
+    <SolidColorBrush x:Key="DoingSoft" Color="#FDF0D9"/>
+    <SolidColorBrush x:Key="Done" Color="#1A7A4C"/>
+    <SolidColorBrush x:Key="DoneSoft" Color="#DDF5E8"/>
+
+    <SolidColorBrush x:Key="TodoLine" Color="#5B7CFA"/>
+    <SolidColorBrush x:Key="DoingLine" Color="#F0A830"/>
+    <SolidColorBrush x:Key="DoneLine" Color="#35B27A"/>
+    <SolidColorBrush x:Key="Scrim" Color="#59202028"/>
+    <SolidColorBrush x:Key="Danger" Color="#C0322B"/>
+</ResourceDictionary>
