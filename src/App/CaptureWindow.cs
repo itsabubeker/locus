@@ -49,6 +49,8 @@ namespace Locus.App
 
             // Draw it once off-screen, so the first real use is fast too.
             handle = new WindowInteropHelper(window).EnsureHandle();
+            // Without the GPU this small window opens faster, and Locus needs less memory in the tray.
+            HwndSource.FromHwnd(handle).CompositionTarget.RenderMode = RenderMode.SoftwareOnly;
             window.Show();
             window.Hide();
             window.ShowActivated = true;

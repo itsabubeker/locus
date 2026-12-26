@@ -49,7 +49,7 @@ namespace Locus.App
             title.Text = item.Title;
             notes.Text = item.Notes ?? "";
             tags.Text = string.Join(" ", item.Tags);
-            created.Text = "Added " + item.CreatedAt.ToLocalTime().ToString("d MMM yyyy");
+            created.Text = Ui.CreatedText(item);
             statuses[(int)item.Status].IsChecked = true;
             SetProject(workspace.ProjectOf(item));
             title.Focus();

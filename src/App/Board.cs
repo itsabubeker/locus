@@ -11,28 +11,34 @@ using Locus.Core;
 
 namespace Locus.App
 {
-    /// <summary>The rows of cards: one lane per project, with a cell for each column.</summary>
+    /// <summary>One column per status. Inside a column, the cards are grouped by project.</summary>
     sealed class Board
     {
         public static readonly Status[] AllColumns = { Status.Todo, Status.Doing, Status.Done };
 
+        /// <summary>The space between columns. A multiple of 4 is a whole number of pixels at every usual scale, so no border gets cut off.</summary>
+        public const double Gap = 8;
+
         private const double ScrollEdge = 48;
 
         private readonly Workspace workspace;
-        private readonly StackPanel panel;
-        private readonly ScrollViewer scroller;
+        private readonly Panel panel;
         private readonly Canvas layer;
-        private readonly Border marker = new Border { IsHitTestVisible = false, CornerRadius = new CornerRadius(1) };
+        private readonly Dictionary<Status, Shelf> shelves = new Dictionary<Status, Shelf>();
+        private readonly Border marker = new Border { IsHitTestVisible = false };
         private readonly DispatcherTimer scrollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
-        private readonly TextBox composer = new TextBox { Tag = "Task name  @tag" }.Styled("ComposerInput").Named("New task");
+        private readonly TextBox composer = new TextBox().Styled("ComposerInput").Named("New task");
 
-        /// <summary>The rows on screen, from top to bottom.</summary>
-        private readonly List<Lane> lanes = new List<Lane>();
+        /// <summary>The groups on screen, column by column and from top to bottom.</summary>
+        private readonly List<Group> groups = new List<Group>();
 
-        // Making rows and cards is slow, so they are kept and only the differences are applied.
-        private readonly List<Lane> knownLanes = new List<Lane>();
+        // Making cards is slow, so they are kept and only the differences are applied.
+        private readonly List<Group> knownGroups = new List<Group>();
+        private readonly Dictionary<TaskItem, Tile> tiles = new Dictionary<TaskItem, Tile>();
+        private readonly List<Tile> newCards = new List<Tile>();
 
         private Status[] columns = AllColumns;
+        private bool isGrouped;
         private bool isComposing;
         private bool isRebuilding;
         private Project composeProject;
@@ -43,27 +49,37 @@ namespace Locus.App
         public Action<TaskItem> OpenTask;
         public Action<TaskItem> DeleteTask;
         public Action<Project> OpenProject;
+        public Action<Status> NewTask;
         public Func<Project, ContextMenu> ProjectMenu;
 
         /// <summary>The sidebar row under a point, so that cards can be dropped on a project there.</summary>
         public Func<Point, Tile> SidebarProjectAt;
 
-        private sealed class Lane
+        /// <summary>The parts of one column that stay in place.</summary>
+        private sealed class Shelf
+        {
+            public Border Frame;
+            public TextBlock Count;
+            public ScrollViewer Scroller;
+            public StackPanel Content;
+        }
+
+        /// <summary>The cards of one project in one column.</summary>
+        private sealed class Group
         {
             public Project Project;
-            public Status[] Columns;
-            public bool HasHeader;
+            public Status Status;
             public bool IsOpen;
-            public StackPanel Root = new StackPanel { Background = Brushes.Transparent };
-            public UniformGrid Grid = new UniformGrid { Rows = 1 };
-            public Dictionary<Status, StackPanel> Cells = new Dictionary<Status, StackPanel>();
-            public Dictionary<TaskItem, Tile> Tiles = new Dictionary<TaskItem, Tile>();
+            public FrameworkElement Header; // Null when the board shows a single project.
+            public readonly StackPanel Root = new StackPanel();
+            public readonly StackPanel Cell = new StackPanel();
 
-            public List<Tile> Cards(Status status)
+            public List<Tile> Cards
             {
-                return IsOpen && Cells.ContainsKey(status)
-                    ? Cells[status].Children.OfType<Tile>().Where(t => t.DataContext is Card).ToList()
-                    : new List<Tile>();
+                get
+                {
+                    return IsOpen ? Cell.Children.OfType<Tile>().Where(t => t.DataContext is Card).ToList() : new List<Tile>();
+                }
             }
         }
 
@@ -79,31 +95,41 @@ namespace Locus.App
         {
             public TaskItem Task { get; private set; }
             public string Title { get; private set; }
-            public string Tags { get; private set; }
-            public bool HasNotes { get; private set; }
-            public bool IsDone { get; private set; }
+            public string Tags { get; private set; } // Joined, to compare them easily.
+            public string Notes { get; private set; } // The first line.
+            public string Created { get; private set; }
+            public bool IsDone { get { return Status == Status.Done; } }
+            private Status Status { get; set; }
+            private string ProjectId { get; set; } // Decides the colour.
 
             public Card(TaskItem task)
             {
                 Task = task;
                 Title = task.Title;
-                Tags = string.Join("  ", task.Tags.Select(tag => "@" + tag));
-                HasNotes = task.Notes != null;
-                IsDone = task.Status == Status.Done;
+                Tags = string.Join(" ", task.Tags);
+                Notes = (task.Notes ?? "").Trim().Split('\r', '\n')[0];
+                Created = Ui.CreatedText(task);
+                Status = task.Status;
+                ProjectId = task.ProjectId;
             }
 
             public bool LooksLike(Card other)
             {
-                return Title == other.Title && Tags == other.Tags && HasNotes == other.HasNotes && IsDone == other.IsDone;
+                return Title == other.Title && Tags == other.Tags && Notes == other.Notes
+                    && Created == other.Created && Status == other.Status && ProjectId == other.ProjectId;
             }
         }
 
-        public Board(Workspace workspace, StackPanel panel, ScrollViewer scroller, Canvas layer)
+        public Board(Workspace workspace, Panel panel, Canvas layer)
         {
             this.workspace = workspace;
             this.panel = panel;
-            this.scroller = scroller;
             this.layer = layer;
+            foreach (var status in AllColumns)
+            {
+                shelves[status] = NewShelf(status);
+                panel.Children.Add(shelves[status].Frame);
+            }
 
             marker.SetResourceReference(Border.BorderBrushProperty, "Accent");
             composer.PreviewKeyDown += OnComposerKeyDown;
@@ -117,87 +143,146 @@ namespace Locus.App
 
         // ---- Drawing ----
 
-        /// <summary>Brings the rows up to date. Keeps the focused card and a half-typed new task.</summary>
-        public Dictionary<Status, int> Show(IEnumerable<Project> projects, Status[] shownColumns, bool withHeaders, string tag)
+        /// <summary>Brings the columns up to date. Keeps the focused card and a half-typed new task.</summary>
+        public Dictionary<Status, int> Show(IEnumerable<Project> projects, Status[] shownColumns, bool groupByProject, string tag)
         {
             var focused = FocusedTask;
             var composerHadFocus = composer.IsKeyboardFocused;
             isRebuilding = true;
+            newCards.Clear();
 
             columns = shownColumns;
-            lanes.Clear();
-            knownLanes.RemoveAll(l => l.Project != null && !workspace.Document.Projects.Contains(l.Project));
+            isGrouped = groupByProject;
+            groups.Clear();
+            knownGroups.RemoveAll(g => g.Project != null && !workspace.Document.Projects.Contains(g.Project));
+            var tasksLeft = new HashSet<TaskItem>(workspace.Document.Tasks);
+            foreach (var task in tiles.Keys.Where(t => !tasksLeft.Contains(t)).ToList()) tiles.Remove(task);
 
-            var counts = columns.ToDictionary(c => c, c => 0);
-            foreach (var project in projects)
+            var shownProjects = projects.ToList();
+            var counts = new Dictionary<Status, int>();
+            foreach (var shelf in shelves) shelf.Value.Frame.Visibility = Ui.ShowIf(columns.Contains(shelf.Key));
+            foreach (var column in columns)
             {
-                var tasks = columns.ToDictionary(c => c, c => workspace.Column(project, c)
-                    .Where(t => tag == null || t.Tags.Contains(tag)).ToList());
-                foreach (var column in columns) counts[column] += tasks[column].Count;
+                counts[column] = 0;
+                var content = new List<UIElement>();
+                foreach (var project in shownProjects)
+                {
+                    var tasks = workspace.Column(project, column).Where(t => tag == null || t.Tags.Contains(tag)).ToList();
+                    counts[column] += tasks.Count;
+                    if (isGrouped && tasks.Count == 0 && !IsComposingIn(project, column)) continue;
 
-                // An empty row is useful for a project, but not for a filter or a list of what's in progress.
-                var composingHere = isComposing && composeProject == project;
-                var isEmpty = tasks.Values.All(t => t.Count == 0);
-                if (withHeaders && isEmpty && !composingHere
-                    && (project == null || tag != null || columns.Length == 1)) continue;
-
-                var alwaysOpen = !withHeaders || project == null || tag != null || columns.Length == 1 || composingHere;
-                var lane = FindLane(project, withHeaders);
-                UpdateLane(lane, tasks, alwaysOpen);
-                lanes.Add(lane);
+                    var group = FindGroup(project, column);
+                    var alwaysOpen = !isGrouped || project == null || tag != null || columns.Length == 1 || IsComposingIn(project, column);
+                    group.IsOpen = alwaysOpen || !project.Collapsed;
+                    UpdateGroup(group, tasks, !alwaysOpen);
+                    groups.Add(group);
+                    content.Add(group.Root);
+                }
+                if (content.Count == 0) content.Add(EmptyNote(column));
+                Update(shelves[column].Content, content);
+                shelves[column].Count.Text = counts[column].ToString();
             }
-            Update(panel, lanes.Select(l => l.Root));
+            if (newCards.Count == 1) newCards[0].Appear(); // Just added or moved here, not a whole new view.
 
             isRebuilding = false;
             if (composerHadFocus && isComposing) composer.Focus();
-            else if (focused != null && FocusedTask != focused) Focus(focused);
+            else if (focused != null) Focus(focused); // Its card may be a new one now.
             return counts;
         }
 
-        public bool IsEmpty { get { return lanes.Count == 0; } }
+        public bool IsEmpty { get { return groups.Count == 0; } }
 
-        private Lane FindLane(Project project, bool withHeader)
+        /// <summary>Starts a new view: back to the top, with a short animation.</summary>
+        public void Appear()
         {
-            var lane = knownLanes.FirstOrDefault(l => l.Project == project && l.HasHeader == withHeader && l.Columns.SequenceEqual(columns));
-            if (lane != null) return lane;
-
-            lane = new Lane { Project = project, HasHeader = withHeader, Columns = columns };
-            lane.Grid.Margin = new Thickness(-10, 0, -10, withHeader ? 14 : 0);
             foreach (var column in columns)
             {
-                lane.Cells[column] = new StackPanel { Margin = new Thickness(10, 0, 10, 0), MinHeight = 12 };
-                lane.Grid.Children.Add(lane.Cells[column]);
+                shelves[column].Scroller.ScrollToTop();
+                shelves[column].Content.Appear();
             }
-            knownLanes.Add(lane);
-            return lane;
         }
 
-        private void UpdateLane(Lane lane, Dictionary<Status, List<TaskItem>> tasks, bool alwaysOpen)
+        private Shelf NewShelf(Status status)
         {
-            lane.IsOpen = alwaysOpen || !lane.Project.Collapsed;
-            var parts = new List<UIElement>();
-            if (lane.HasHeader) parts.Add(LaneHeader(lane, tasks, alwaysOpen));
-            if (lane.IsOpen) parts.Add(lane.Grid);
-            Update(lane.Root, parts);
-            if (!lane.IsOpen) return;
-
-            var oldTiles = lane.Tiles;
-            lane.Tiles = new Dictionary<TaskItem, Tile>();
-            foreach (var column in columns)
+            var head = new DockPanel { Height = 46, Margin = new Thickness(23, 0, 9, 0), LastChildFill = false };
+            head.Children.Add(new StatusIcon(status) { VerticalAlignment = VerticalAlignment.Center });
+            var name = Ui.Text(Ui.NameOf(status), "ColumnTitle");
+            name.Margin = new Thickness(11, 0, 8, 1); // Lines the name up with the titles on the cards.
+            head.Children.Add(name);
+            var count = Ui.Text("", "Muted");
+            head.Children.Add(count);
+            if (status != Status.Done)
             {
-                var content = new List<UIElement>();
-                foreach (var task in tasks[column])
-                {
-                    Tile tile;
-                    var card = new Card(task);
-                    if (!oldTiles.TryGetValue(task, out tile) || !card.LooksLike((Card)tile.DataContext)) tile = CardTile(task, card);
-                    lane.Tiles[task] = tile;
-                    content.Add(tile);
-                }
-                var end = CellEnd(lane, column, content.Count == 0);
-                if (end != null) content.Add(end);
-                Update(lane.Cells[column], content);
+                var add = Ui.Button(Ui.Icon("Plus"), "Icon", "Add task to " + Ui.NameOf(status), () => NewTask(status));
+                add.ToolTip = "Add task";
+                DockPanel.SetDock(add, Dock.Right);
+                head.Children.Add(add);
             }
+
+            var top = new Border { Child = head }.Styled("ShelfHeadPanel");
+            DockPanel.SetDock(top, Dock.Top);
+            // Always leaves room for the scroll bar, so that cards don't change width.
+            var content = new StackPanel { Margin = new Thickness(9, 10, 1, 4) };
+            content.SetResourceReference(Panel.BackgroundProperty, "ShelfFill"); // For sharp text. See MainWindow.xaml.
+            RenderOptions.SetClearTypeHint(content, ClearTypeHint.Enabled);
+            var scroller = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Visible, Focusable = false };
+            var layout = new DockPanel();
+            layout.Children.Add(top);
+            layout.Children.Add(new Border { Child = scroller }.Styled("ShelfBodyPanel"));
+            return new Shelf
+            {
+                Frame = new Border { Child = layout, Margin = new Thickness(Gap / 2, 0, Gap / 2, 0) }.Styled("ShelfPanel"),
+                Count = count, Scroller = scroller, Content = content
+            };
+        }
+
+        private static UIElement EmptyNote(Status column)
+        {
+            var text = column == Status.Todo ? "Nothing to do" : column == Status.Doing ? "Nothing in progress" : "Nothing finished this week";
+            return new Border { Padding = new Thickness(15, 8, 8, 8), Child = Ui.Text(text, "Muted") };
+        }
+
+        private bool IsComposingIn(Project project, Status column)
+        {
+            return isComposing && composeProject == project && composeStatus == column;
+        }
+
+        private Group FindGroup(Project project, Status column)
+        {
+            var group = knownGroups.FirstOrDefault(g => g.Project == project && g.Status == column);
+            if (group == null) knownGroups.Add(group = new Group { Project = project, Status = column });
+            return group;
+        }
+
+        private void UpdateGroup(Group group, List<TaskItem> tasks, bool canCollapse)
+        {
+            group.Header = isGrouped ? GroupHeader(group, tasks.Count, canCollapse) : null;
+            group.Root.Margin = new Thickness(0, 0, 0, isGrouped ? 6 : 0);
+            var parts = new List<UIElement>();
+            if (group.Header != null) parts.Add(group.Header);
+            if (group.IsOpen) parts.Add(group.Cell);
+            Update(group.Root, parts);
+            if (!group.IsOpen) return;
+
+            var content = new List<UIElement>();
+            foreach (var task in tasks)
+            {
+                Tile tile;
+                var card = new Card(task);
+                if (!tiles.TryGetValue(task, out tile) || !card.LooksLike((Card)tile.DataContext))
+                {
+                    var isFinished = card.IsDone && tile != null && !((Card)tile.DataContext).IsDone;
+                    StatusIcon check;
+                    tiles[task] = tile = CardTile(task, card, out check);
+                    newCards.Add(tile);
+                    if (isFinished) check.Celebrate();
+                }
+                content.Add(tile);
+            }
+            if (IsComposingIn(group.Project, group.Status)) content.Add(composer);
+            else if (!isGrouped && group.Status != Status.Done) content.Add(AddTile(group));
+            else if (content.Count == 0) content.Add(EmptyNote(group.Status));
+            Update(group.Cell, content);
         }
 
         /// <summary>Makes a panel hold exactly these elements, without touching the ones already in place.</summary>
@@ -217,84 +302,114 @@ namespace Locus.App
             }
         }
 
-        private UIElement CellEnd(Lane lane, Status column, bool isEmpty)
+        private Tile AddTile(Group group)
         {
-            if (isComposing && composeProject == lane.Project && composeStatus == column) return composer;
-            if (lane.HasHeader) return null;
-            if (column == Status.Done) return isEmpty ? Ui.Text("Nothing finished this week", "Muted") : null;
-
-            var add = new Tile { Content = "+  Add task" }.Styled("AddTile").Named("Add task to " + Ui.NameOf(column));
-            add.Click += () => Compose(lane.Project, column);
+            var content = new StackPanel { Orientation = Orientation.Horizontal };
+            content.Children.Add(Ui.Symbol("Plus"));
+            content.Children.Add(Ui.Text("Add task", "Muted"));
+            var add = new Tile { Content = content }.Styled("AddTile").Named("Add task to " + Ui.NameOf(group.Status));
+            add.Click += () => Compose(group.Project, group.Status);
             return add;
         }
 
-        private FrameworkElement LaneHeader(Lane lane, Dictionary<Status, List<TaskItem>> tasks, bool alwaysOpen)
+        private FrameworkElement GroupHeader(Group group, int taskCount, bool canCollapse)
         {
-            var project = lane.Project;
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Height = 32, Background = Brushes.Transparent };
-            if (alwaysOpen) row.Children.Add(new Border { Width = columns.Length == 1 ? 2 : 22 });
-            else
-                row.Children.Add(Ui.Button(lane.IsOpen ? "\uE70D" : "\uE76C", "Chevron",
-                    (lane.IsOpen ? "Collapse " : "Expand ") + project.Name,
-                    () => workspace.SetCollapsed(project, !project.Collapsed)));
+            var project = group.Project;
+            var row = new DockPanel { Height = 32, Background = Brushes.Transparent, Margin = new Thickness(0, 0, 0, 5) };
 
-            row.Children.Add(Ui.Dot(project, 9));
-            row.Children.Add(Ui.Button(Ui.NameOf(project), "LaneName", "Open " + Ui.NameOf(project), () => OpenProject(project)));
-
-            var summary = lane.IsOpen
-                ? columns.Length == 1 ? "" : tasks.Where(t => t.Key != Status.Done).Sum(t => t.Value.Count) + " open"
-                : string.Join("   ", columns.Select(c => tasks[c].Count + " " + Ui.NameOf(c).ToLowerInvariant()));
-            row.Children.Add(Ui.Text(summary, "Muted"));
-
-            var add = Ui.Button("\uE710", "HoverIcon", "Add task to " + Ui.NameOf(project), () => Compose(project, columns[0]));
-            add.ToolTip = "Add task";
-            row.Children.Add(add);
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal }.Styled("HoverButtons");
+            DockPanel.SetDock(buttons, Dock.Right);
+            if (group.Status != Status.Done)
+            {
+                var add = Ui.Button(Ui.Icon("Plus"), "Icon", "Add task to " + Ui.NameOf(project), () => Compose(project, group.Status));
+                add.ToolTip = "Add task";
+                buttons.Children.Add(add);
+            }
             if (project != null)
             {
                 var menu = ProjectMenu(project);
                 row.ContextMenu = menu;
-                var more = Ui.Button("\uE712", "HoverIcon", "More for " + project.Name, () => menu.IsOpen = true);
+                var more = Ui.Button(Ui.Icon("More"), "Icon", "More for " + project.Name, () => menu.IsOpen = true);
                 more.ToolTip = "More";
-                row.Children.Add(more);
+                buttons.Children.Add(more);
+                if (canCollapse)
+                {
+                    var fold = Ui.Button(Ui.Icon(group.IsOpen ? "ChevronUp" : "ChevronDown"), "Icon",
+                        (group.IsOpen ? "Collapse " : "Expand ") + project.Name, () => workspace.SetCollapsed(project, !project.Collapsed));
+                    fold.ToolTip = group.IsOpen ? "Collapse in every column" : "Expand in every column";
+                    if (group.IsOpen) buttons.Children.Add(fold);
+                    else
+                    {
+                        // Always visible on a collapsed project, as a sign that there is more.
+                        DockPanel.SetDock(fold, Dock.Right);
+                        row.Children.Add(fold);
+                    }
+                }
             }
+            row.Children.Add(buttons);
+
+            var title = new DockPanel();
+            title.Children.Add(Ui.Dot(project));
+            var count = Ui.Text(taskCount.ToString(), "Muted");
+            DockPanel.SetDock(count, Dock.Right);
+            title.Children.Add(count);
+            var name = Ui.Text(Ui.NameOf(project), "Title");
+            name.TextTrimming = TextTrimming.CharacterEllipsis;
+            name.Margin = new Thickness(9, 0, 8, 1);
+            title.Children.Add(name);
+            var open = new Tile { Content = title, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center }
+                .Styled("GroupNameTile").Named("Open " + Ui.NameOf(project));
+            open.Click += () => OpenProject(project);
+            row.Children.Add(open);
             return row;
         }
 
-        private Tile CardTile(TaskItem task, Card card)
+        private Tile CardTile(TaskItem task, Card card, out StatusIcon check)
         {
-            var text = new StackPanel { Margin = new Thickness(0, 0, 28, 0) };
-            text.Children.Add(new TextBlock { Text = card.Title, TextWrapping = TextWrapping.Wrap });
-            if (card.IsDone) ((TextBlock)text.Children[0]).SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
-            if (card.HasNotes || card.Tags != "")
-            {
-                var details = new WrapPanel { Margin = new Thickness(0, 5, 0, 0) };
-                if (card.HasNotes) details.Children.Add(Ui.Text("\uE8A4", "NotesSymbol"));
-                if (card.Tags != "") details.Children.Add(Ui.Text(card.Tags, "SmallMuted"));
-                text.Children.Add(details);
-            }
+            var color = Ui.ColorOf(workspace.ProjectOf(task));
+            var text = new StackPanel { Margin = new Thickness(27, -2, 30, 0) };
+            text.Children.Add(Ui.Text(card.Title, card.IsDone ? "DoneTitle" : "CardTitle"));
+            if (card.Notes != "") text.Children.Add(Ui.Text(card.Notes, "NotesLine"));
 
-            var content = new Grid();
-            content.Children.Add(text);
-            var tile = new Tile { DataContext = card, Content = content }.Styled("CardTile").Named(task.Title);
-
-            // The check button appears on hover, so most cards never need one.
-            Action addCheck = () =>
+            check = new StatusIcon(task.Status, task.Status == Status.Todo ? Palette.Solid(color) : null)
             {
-                if (content.Children.Count > 1) return;
-                var name = card.IsDone ? "Move back to To do" : "Mark as done";
-                var check = Ui.Button(null, card.IsDone ? "CheckedButton" : "CheckButton", name, () =>
-                    workspace.MoveTask(task, workspace.ProjectOf(task), card.IsDone ? Status.Todo : Status.Done, null));
-                check.ToolTip = name;
-                content.Children.Add(check);
+                HorizontalAlignment = HorizontalAlignment.Left,
+                ToolTip = card.IsDone ? "Move back to To do" : "Mark as done",
+                Click = () => workspace.MoveTask(task, workspace.ProjectOf(task), card.IsDone ? Status.Todo : Status.Done, null)
             };
-            if (card.IsDone) addCheck();
-            else
-            {
-                tile.MouseEnter += (s, e) => addCheck();
-                tile.MouseLeave += (s, e) => content.Children.RemoveAt(1);
-            }
+            var tile = new Tile { DataContext = card, BorderBrush = Palette.Solid(color) }.Styled("CardTile").Named(task.Title);
+            Button more = null;
+            more = Ui.Button(Ui.Icon("More"), "Icon", "Options for " + task.Title, () => OpenMenu(tile, task, more));
+            more.ToolTip = "Options";
+            more.Focusable = false; // The card has the focus. The menu key opens the same menu.
+            more.HorizontalAlignment = HorizontalAlignment.Right;
+            more.VerticalAlignment = VerticalAlignment.Top;
+            more.Margin = new Thickness(0, -6, 0, -6);
+
+            var head = new Grid { Margin = new Thickness(14, 12, 8, 12) };
+            head.Children.Add(text);
+            head.Children.Add(check);
+            head.Children.Add(more);
+
+            var details = new WrapPanel();
+            var created = Ui.Text(card.Created, "SmallMuted");
+            created.Margin = new Thickness(0, 4, 10, 5); // As high as a tag, so that every footer is.
+            created.ToolTip = task.CreatedAt.ToLocalTime().ToString("f");
+            details.Children.Add(created);
+            foreach (var tag in task.Tags) details.Children.Add(Ui.TagPill(tag));
+
+            var content = new StackPanel();
+            content.Children.Add(head);
+            content.Children.Add(new Border { Child = details }.Styled("CardFootPanel"));
+            tile.Content = content;
+
             tile.Click += () => OpenTask(task);
-            tile.PreviewKeyDown += (s, e) => { if (tile.IsKeyboardFocused) e.Handled = OnCardKey(LaneOf(task), tile, task, e.Key, Keyboard.Modifiers); };
+            tile.ContextMenuOpening += (s, e) =>
+            {
+                e.Handled = true;
+                OpenMenu(tile, task, e.CursorLeft < 0 ? more : null); // Negative when it was opened with the keyboard.
+            };
+            tile.PreviewKeyDown += (s, e) => { if (tile.IsKeyboardFocused) e.Handled = OnCardKey(GroupOf(task), tile, task, e.Key, Keyboard.Modifiers); };
             tile.Drag = new DragActions
             {
                 Layer = layer,
@@ -305,9 +420,31 @@ namespace Locus.App
             return tile;
         }
 
-        private Lane LaneOf(TaskItem task)
+        /// <summary>Opens the options of a card below a button, or at the pointer when there is none.</summary>
+        private void OpenMenu(Tile tile, TaskItem task, Button button)
         {
-            return lanes.First(l => l.Project == workspace.ProjectOf(task));
+            tile.Focus();
+            var menu = new ContextMenu();
+            menu.AddItem("Edit", () => OpenTask(task), "Enter");
+            foreach (var status in AllColumns.Where(s => s != task.Status))
+            {
+                var next = status;
+                menu.AddItem("Move to " + Ui.NameOf(next), () => workspace.MoveTask(task, workspace.ProjectOf(task), next, null));
+            }
+            menu.AddItem("Delete", () => DeleteTask(task), "Del");
+            if (button != null)
+            {
+                menu.PlacementTarget = button;
+                menu.Placement = PlacementMode.Bottom;
+            }
+            menu.IsOpen = true;
+        }
+
+        private Group GroupOf(TaskItem task) { return FindGroup(workspace.ProjectOf(task), task.Status); }
+
+        private IEnumerable<Tile> CardsIn(Status column)
+        {
+            return groups.Where(g => g.Status == column).SelectMany(g => g.Cards);
         }
 
         // ---- New tasks ----
@@ -318,15 +455,16 @@ namespace Locus.App
             composeProject = project;
             composeStatus = status;
             Redraw();
+            composer.Tag = isGrouped && project == null ? "Task name  #project  @tag" : "Task name  @tag";
             composer.Focus();
             composer.BringIntoView();
         }
 
-        /// <summary>Starts a new task in the row the user is working in.</summary>
-        public void ComposeHere(Project project)
+        /// <summary>Starts a new task in the project the user is working in.</summary>
+        public void ComposeHere(Project project, Status status)
         {
-            var lane = lanes.FirstOrDefault(l => columns.Any(c => l.Cards(c).Any(t => t.IsKeyboardFocused)));
-            Compose(lane == null ? project : lane.Project, columns[0]);
+            var focused = FocusedTask;
+            Compose(focused == null ? project : workspace.ProjectOf(focused), columns.Contains(status) ? status : columns[0]);
         }
 
         private void StopComposing()
@@ -369,12 +507,11 @@ namespace Locus.App
 
         public void Focus(TaskItem task)
         {
-            var tile = lanes.SelectMany(l => columns.SelectMany(l.Cards))
-                .FirstOrDefault(t => ((Card)t.DataContext).Task == task);
+            var tile = groups.SelectMany(g => g.Cards).FirstOrDefault(t => ((Card)t.DataContext).Task == task);
             if (tile != null) tile.Focus();
         }
 
-        private bool OnCardKey(Lane lane, Tile tile, TaskItem task, Key key, ModifierKeys modifiers)
+        private bool OnCardKey(Group group, Tile tile, TaskItem task, Key key, ModifierKeys modifiers)
         {
             var move = modifiers == ModifierKeys.Control;
             if (!move && modifiers != ModifierKeys.None) return false;
@@ -384,7 +521,7 @@ namespace Locus.App
             {
                 case Key.Delete:
                     if (move) return false;
-                    var cards = lane.Cards(task.Status);
+                    var cards = group.Cards;
                     var index = cards.IndexOf(tile);
                     var next = cards.ElementAtOrDefault(index + 1) ?? cards.ElementAtOrDefault(index - 1);
                     if (next != null) next.Focus();
@@ -393,10 +530,10 @@ namespace Locus.App
                 case Key.Up:
                 case Key.Down:
                     var step = key == Key.Up ? -1 : 1;
-                    if (move) MoveInCell(lane, tile, task, step);
+                    if (move) MoveInGroup(group, task, step);
                     else
                     {
-                        var all = lanes.SelectMany(l => l.Cards(task.Status)).ToList();
+                        var all = CardsIn(task.Status).ToList();
                         FocusTile(all.ElementAtOrDefault(all.IndexOf(tile) + step));
                     }
                     return true;
@@ -406,13 +543,13 @@ namespace Locus.App
                     if (move)
                     {
                         if (columns.Length > 1 && column + direction >= 0 && column + direction < columns.Length)
-                            workspace.MoveTask(task, lane.Project, columns[column + direction], null);
+                            workspace.MoveTask(task, group.Project, columns[column + direction], null);
                         return true;
                     }
                     for (var c = column + direction; c >= 0 && c < columns.Length; c += direction)
                     {
-                        var top = Top(tile);
-                        var nearest = lanes.SelectMany(l => l.Cards(columns[c])).OrderBy(t => Math.Abs(Top(t) - top)).FirstOrDefault();
+                        var top = Bounds(tile).Top;
+                        var nearest = CardsIn(columns[c]).OrderBy(t => Math.Abs(Bounds(t).Top - top)).FirstOrDefault();
                         if (nearest == null) continue;
                         FocusTile(nearest);
                         break;
@@ -423,23 +560,18 @@ namespace Locus.App
             }
         }
 
-        private void MoveInCell(Lane lane, Tile tile, TaskItem task, int step)
+        private void MoveInGroup(Group group, TaskItem task, int step)
         {
             if (task.Status == Status.Done) return; // Done is sorted by time.
-            var tasks = lane.Cards(task.Status).Select(t => ((Card)t.DataContext).Task).ToList();
+            var tasks = group.Cards.Select(t => ((Card)t.DataContext).Task).ToList();
             var index = tasks.IndexOf(task) + step;
             if (index < 0 || index >= tasks.Count) return;
-            workspace.MoveTask(task, lane.Project, task.Status, step < 0 ? tasks[index] : tasks.ElementAtOrDefault(index + 1));
+            workspace.MoveTask(task, group.Project, task.Status, step < 0 ? tasks[index] : tasks.ElementAtOrDefault(index + 1));
         }
 
         private static void FocusTile(Tile tile)
         {
             if (tile != null) tile.Focus();
-        }
-
-        private double Top(FrameworkElement element)
-        {
-            return element.TranslatePoint(new Point(0, 0), panel).Y;
         }
 
         // ---- Dragging ----
@@ -449,6 +581,15 @@ namespace Locus.App
             return new Rect(element.TranslatePoint(new Point(0, 0), layer), element.RenderSize);
         }
 
+        private Status? ColumnAt(Point point)
+        {
+            if (!Bounds(panel).Contains(point)) return null;
+            return columns.Cast<Status?>().FirstOrDefault(c => point.X < Bounds(shelves[c.Value].Frame).Right + Gap / 2) ?? columns.Last();
+        }
+
+        /// <summary>
+        /// A card keeps its project in every column, whatever it is dropped next to. Only the name of another project moves it there.
+        /// </summary>
         private void FindTarget(TaskItem dragged)
         {
             target = null;
@@ -458,57 +599,66 @@ namespace Locus.App
             if (row != null)
             {
                 target = new DropTarget { Project = row.DataContext as Project, Status = dragged.Status };
-                ShowMarker(Bounds(row), true);
+                ShowMarker(Bounds(row), 5);
                 return;
             }
 
-            var view = Bounds(scroller);
-            if (!view.Contains(dragPoint) || lanes.Count == 0) return;
-            var lane = lanes.FirstOrDefault(l => dragPoint.Y < Bounds(l.Root).Bottom) ?? lanes[lanes.Count - 1];
-            var area = Bounds(lane.Root);
-            var index = (int)((dragPoint.X - area.Left) / (area.Width / columns.Length));
-            var status = columns[Math.Max(0, Math.Min(columns.Length - 1, index))];
-            target = new DropTarget { Project = lane.Project, Status = status };
+            var column = ColumnAt(dragPoint);
+            if (column == null) return;
+            var status = column.Value;
+            var project = workspace.ProjectOf(dragged);
+            var view = Bounds(shelves[status].Scroller);
 
-            if (!lane.IsOpen)
+            var named = !view.Contains(dragPoint) ? null
+                : groups.FirstOrDefault(g => g.Status == status && g.Header != null && Bounds(g.Header).Contains(dragPoint));
+            if (named != null && named.Project != project)
             {
-                ShowMarker(area, true);
+                target = new DropTarget { Project = named.Project, Status = status };
+                ShowMarker(Bounds(named.Header), 5);
+                return;
+            }
+
+            target = new DropTarget { Project = project, Status = status };
+            var group = groups.FirstOrDefault(g => g.Status == status && g.Project == project);
+            if (group == null || !group.IsOpen)
+            {
+                ShowMarker(Bounds(shelves[status].Frame), 8);
                 return;
             }
 
             // Done sorts itself, so the card always lands at the top there.
-            var cell = Bounds(lane.Cells[status]);
+            var cell = Bounds(group.Cell);
             var y = cell.Top;
             if (status != Status.Done)
-                foreach (var tile in lane.Cards(status))
+                foreach (var tile in group.Cards)
                 {
                     var bounds = Bounds(tile);
                     if (dragPoint.Y < bounds.Top + bounds.Height / 2)
                     {
                         var task = ((Card)tile.DataContext).Task;
                         // Above itself means "stay here", which is above whatever follows it.
-                        target.Before = task == dragged ? After(lane, dragged) : task;
+                        target.Before = task == dragged ? After(group, dragged) : task;
                         y = bounds.Top;
                         break;
                     }
                     y = bounds.Bottom + tile.Margin.Bottom;
                 }
-            y = Math.Max(view.Top + 2, Math.Min(view.Bottom - 2, y - 4));
-            ShowMarker(new Rect(cell.Left, y - 1, cell.Width, 2), false);
+            y = Math.Max(view.Top + 2, Math.Min(view.Bottom - 2, y - 3));
+            ShowMarker(new Rect(cell.Left, y - 1, cell.Width, 2), 1);
         }
 
-        private static TaskItem After(Lane lane, TaskItem task)
+        private static TaskItem After(Group group, TaskItem task)
         {
-            return lane.Cards(task.Status).Select(t => ((Card)t.DataContext).Task)
-                .SkipWhile(t => t != task).Skip(1).FirstOrDefault();
+            return group.Cards.Select(t => ((Card)t.DataContext).Task).SkipWhile(t => t != task).Skip(1).FirstOrDefault();
         }
 
-        private void ShowMarker(Rect bounds, bool outline)
+        /// <summary>Draws a line between cards, or an outline around something larger.</summary>
+        private void ShowMarker(Rect bounds, double radius)
         {
             marker.Width = bounds.Width;
             marker.Height = bounds.Height;
-            marker.CornerRadius = new CornerRadius(outline ? 6 : 1);
-            marker.BorderThickness = new Thickness(outline ? 1.5 : 1);
+            marker.CornerRadius = new CornerRadius(radius);
+            marker.BorderThickness = new Thickness(bounds.Height > 2 ? 1.5 : 1);
             Canvas.SetLeft(marker, bounds.Left);
             Canvas.SetTop(marker, bounds.Top);
             layer.Children.Add(marker);
@@ -524,8 +674,10 @@ namespace Locus.App
 
         private void ScrollWhileDragging()
         {
+            var column = ColumnAt(dragPoint);
+            if (column == null) return;
+            var scroller = shelves[column.Value].Scroller;
             var view = Bounds(scroller);
-            if (dragPoint.X < view.Left) return;
             var over = dragPoint.Y < view.Top + ScrollEdge ? dragPoint.Y - view.Top - ScrollEdge
                 : dragPoint.Y > view.Bottom - ScrollEdge ? dragPoint.Y - view.Bottom + ScrollEdge : 0;
             if (over == 0) return;

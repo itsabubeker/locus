@@ -383,6 +383,20 @@ static class Tests
             });
     }
 
+    public static void Settings_are_kept_and_damage_means_defaults()
+    {
+        InFolder((store, folder) =>
+        {
+            Equal(null, Settings.Load(folder).Theme);
+            new Settings { Theme = "dark", Shortcut = "Ctrl+Alt+T" }.Save(folder);
+            new Settings { Theme = "light", Shortcut = "Ctrl+Alt+T", Color = "#D6547E", Background = "picture", PictureVisibility = 70 }.Save(folder);
+            var saved = Settings.Load(folder);
+            Equal("light Ctrl+Alt+T #D6547E picture 70", string.Join(" ", saved.Theme, saved.Shortcut, saved.Color, saved.Background, saved.PictureVisibility));
+            File.WriteAllText(Path.Combine(folder, "settings.json"), "{ oops");
+            Equal(null, Settings.Load(folder).Shortcut);
+        });
+    }
+
     public static void Newer_file_is_refused_and_untouched()
     {
         InFolder((store, folder) =>

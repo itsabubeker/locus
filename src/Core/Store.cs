@@ -3,11 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Runtime.Serialization;
-using System.Runtime.Serialization.Json;
-using System.Text;
-using System.Threading;
-using System.Xml;
 
 namespace Locus.Core
 {
@@ -27,16 +22,6 @@ namespace Locus.Core
     /// </summary>
     public sealed class Store
     {
-        private static readonly DataContractJsonSerializer Serializer = new DataContractJsonSerializer(
-            typeof(Document),
-            new DataContractJsonSerializerSettings
-            {
-                DateTimeFormat = new DateTimeFormat("yyyy-MM-ddTHH:mm:ss.fffK", CultureInfo.InvariantCulture)
-                {
-                    DateTimeStyles = DateTimeStyles.RoundtripKind
-                }
-            });
-
         private readonly string folder;
         private readonly string path;
         private readonly string backup;
@@ -77,48 +62,12 @@ namespace Locus.Core
             return result;
         }
 
-        public void Save(Document document)
-        {
-            Directory.CreateDirectory(folder);
-            var temporary = path + ".tmp";
-            using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write))
-            {
-                using (var writer = JsonReaderWriterFactory.CreateJsonWriter(file, new UTF8Encoding(false), false, true))
-                    Serializer.WriteObject(writer, document);
-                file.Flush(true);
-            }
-
-            // Antivirus and backup tools can hold the file for a moment.
-            for (var attempt = 1; ; attempt++)
-            {
-                try
-                {
-                    if (File.Exists(path)) File.Replace(temporary, path, backup, true);
-                    else File.Move(temporary, path);
-                    return;
-                }
-                catch (IOException)
-                {
-                    if (attempt == 4) throw;
-                    Thread.Sleep(50 * attempt);
-                }
-            }
-        }
+        public void Save(Document document) { JsonFile.Write(path, document, backup); }
 
         /// <summary>Returns null when the content is damaged. Access errors are thrown, not hidden.</summary>
         private static Document TryRead(string file)
         {
-            Document document;
-            try
-            {
-                // Reading as text first accepts the byte order mark that some editors add.
-                using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(File.ReadAllText(file))))
-                    document = (Document)Serializer.ReadObject(stream);
-            }
-            catch (SerializationException) { return null; }
-            catch (XmlException) { return null; }
-            catch (FormatException) { return null; }
-
+            var document = JsonFile.Read<Document>(file);
             if (document == null || document.Version < 1) return null;
             if (document.Version > Document.CurrentVersion)
                 throw new NotSupportedException("Your tasks were saved by a newer version of Locus. Update Locus to open them.");

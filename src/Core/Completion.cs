@@ -6,8 +6,6 @@ namespace Locus.Core
     /// <summary>A project or tag, as shown in the capture window.</summary>
     public sealed class Suggestion
     {
-        public const string TagColor = "#9A6CF0";
-
         public string Symbol { get; set; }
         public string Name { get; set; }
         public string Color { get; set; }
@@ -37,7 +35,7 @@ namespace Locus.Core
 
         public static Suggestion ForTag(string tag)
         {
-            return new Suggestion { Symbol = "@", Name = tag, Color = TagColor, Insert = tag };
+            return new Suggestion { Symbol = "@", Name = tag, Color = Workspace.TagColor(tag), Insert = tag };
         }
     }
 

@@ -11,7 +11,6 @@ namespace Locus.App
     {
         private const int TrayMessage = Native.WM_APP + 1;
         private const int IconId = 1;
-        private const int HotKeyId = 1;
 
         private readonly HwndSource source;
         private readonly int taskbarCreated = Native.RegisterWindowMessage("TaskbarCreated");
@@ -19,38 +18,45 @@ namespace Locus.App
         private readonly ContextMenu menu = new ContextMenu();
         private readonly Action openBoard;
         private readonly Action toggleCapture;
+        private readonly MenuItem addTask;
+        private int hotKeyId = 1;
 
-        public Background(Action openBoard, Action toggleCapture, Action quit)
+        public Background(Action openBoard, Action toggleCapture, Action quit, Preferences preferences)
         {
             this.openBoard = openBoard;
             this.toggleCapture = toggleCapture;
-            AddMenuItem("Add task", "Ctrl+Alt+Space", toggleCapture);
-            AddMenuItem("Open Locus", null, openBoard);
-            AddMenuItem("Quit", null, quit);
+            menu.AddItem("Add task", toggleCapture, preferences.Shortcut.ToString());
+            menu.AddItem("Open Locus", openBoard);
+            menu.AddItem("Quit", quit);
+            addTask = (MenuItem)menu.Items[0];
+            preferences.Changed += () => addTask.InputGestureText = preferences.Shortcut.ToString();
 
             // A real but never shown window: message-only windows don't hear when Explorer restarts.
             source = new HwndSource(new HwndSourceParameters("Locus background") { WindowStyle = 0 });
             source.AddHook(OnMessage);
             AddIcon();
 
-            if (!Native.RegisterHotKey(source.Handle, HotKeyId,
-                Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Native.VK_SPACE))
-                Notify("Ctrl+Alt+Space is taken", "Another app uses this shortcut. You can still add tasks from this icon.");
+            if (!Native.RegisterHotKey(source.Handle, hotKeyId, preferences.Shortcut.Modifiers | Native.MOD_NOREPEAT, preferences.Shortcut.VirtualKey))
+                Notify(preferences.Shortcut + " is taken", "Another app uses this shortcut. Choose a different one in the Locus settings.");
+            preferences.Register = ChangeHotKey;
         }
 
         public void Dispose()
         {
             var data = NewData(0);
             Native.Shell_NotifyIcon(Native.NIM_DELETE, ref data);
-            Native.UnregisterHotKey(source.Handle, HotKeyId);
+            Native.UnregisterHotKey(source.Handle, hotKeyId);
             source.Dispose();
         }
 
-        private void AddMenuItem(string text, string shortcut, Action action)
+        /// <summary>Keeps the old shortcut unless the new one is free.</summary>
+        private bool ChangeHotKey(Shortcut shortcut)
         {
-            var item = new MenuItem { Header = text, InputGestureText = shortcut ?? "" };
-            item.Click += (s, e) => action();
-            menu.Items.Add(item);
+            if (!Native.RegisterHotKey(source.Handle, hotKeyId + 1, shortcut.Modifiers | Native.MOD_NOREPEAT, shortcut.VirtualKey))
+                return false;
+            Native.UnregisterHotKey(source.Handle, hotKeyId);
+            hotKeyId++;
+            return true;
         }
 
         private void AddIcon()

@@ -10,7 +10,7 @@ namespace Locus.App
         public const int NIN_SELECT = 0x400, NIN_KEYSELECT = 0x401;
         public const int NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2, NIM_SETVERSION = 4;
         public const int NIF_MESSAGE = 1, NIF_ICON = 2, NIF_TIP = 4, NIF_INFO = 0x10, NIF_SHOWTIP = 0x80;
-        public const uint MOD_ALT = 1, MOD_CONTROL = 2, MOD_NOREPEAT = 0x4000, VK_SPACE = 0x20;
+        public const uint MOD_NOREPEAT = 0x4000;
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         public struct NotifyIconData

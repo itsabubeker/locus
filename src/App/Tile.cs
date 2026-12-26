@@ -28,11 +28,25 @@ namespace Locus.App
         private bool pressed;
         private Point grab;
         private Image picture;
+        private TranslateTransform lift;
 
         public DragActions Drag { get; set; }
         public event Action Click;
 
+        public Tile() { Focusable = true; } // Before the style applies, so that a new tile can take the focus at once.
+
         private bool IsDragging { get { return picture != null; } }
+
+        public override void OnApplyTemplate()
+        {
+            // Only the picture of the card moves. If the tile did, it could slip out from under the pointer.
+            var part = GetTemplateChild("Lift") as UIElement;
+            if (part != null) part.RenderTransform = lift = new TranslateTransform();
+        }
+
+        protected override void OnMouseEnter(MouseEventArgs e) { if (lift != null) lift.MoveTo(-2); }
+
+        protected override void OnMouseLeave(MouseEventArgs e) { if (lift != null) lift.MoveTo(0); }
 
         protected override AutomationPeer OnCreateAutomationPeer()
         {
@@ -94,7 +108,7 @@ namespace Locus.App
         {
             if (!IsDragging)
             {
-                picture = new Image { Source = Draw(), Width = ActualWidth, Height = ActualHeight, Opacity = 0.9 };
+                picture = new Image { Source = Draw(), Width = ActualWidth, Height = ActualHeight, RenderTransform = new RotateTransform(2) };
                 Drag.Layer.Children.Add(picture);
                 Opacity = DraggedOpacity;
             }

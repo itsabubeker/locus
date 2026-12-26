@@ -14,6 +14,12 @@ namespace Locus.Core
             "#5B7CFA", "#22B39A", "#F08C4A", "#E8618C", "#3BA7E5", "#9A6CF0", "#DDA92E", "#5FB35A"
         };
 
+        /// <summary>The same tag always gets the same colour.</summary>
+        public static string TagColor(string tag)
+        {
+            return Palette[tag.Aggregate(7, (hash, c) => (hash * 31 + c) & 0xFFFFFF) % Palette.Length];
+        }
+
         private readonly Document document;
         private readonly Func<DateTime> utcNow;
 
