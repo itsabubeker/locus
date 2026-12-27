@@ -421,6 +421,7 @@ static class Tests
             var used = image();
             var inBackup = image();
             var unused = image();
+            File.SetAttributes(Path.Combine(images, unused), FileAttributes.ReadOnly);
             File.WriteAllText(Path.Combine(images, "mine.png"), "");
 
             store.DeleteUnusedImages(); // Without a data file, nothing is known about the images.
@@ -442,7 +443,7 @@ static class Tests
         InFolder((store, folder) =>
         {
             File.WriteAllText(Path.Combine(folder, "locus.json"),
-                "{\"version\":2,\"tasks\":[{\"title\":\"A\",\"images\":[\"..\\\\x.png\",\"ok.png\",null]}]}");
+                "{\"version\":2,\"tasks\":[{\"title\":\"A\",\"images\":[\"..\\\\x.png\",\"..\",\"run.exe\",\"x.png.\",\"ok.png\",null]}]}");
             Equal("ok.png", store.Load().Document.Tasks.Single().Images.Single());
         });
     }
@@ -603,6 +604,29 @@ static class Tests
             Equal("Loose", Titles(w, null, Status.Doing));
             Equal(1, w.Search("loose").Count);
         });
+    }
+
+    public static void Unsafe_values_in_the_file_are_replaced()
+    {
+        InFolder((store, folder) =>
+        {
+            File.WriteAllText(Path.Combine(folder, "locus.json"),
+                "{\"version\":2,\"projects\":[{\"name\":\"A\",\"color\":\"ContextColor http://localhost/x.icc 1.0,0,0,0\","
+                + "\"links\":[\"ms-settings:\",null,\"example.com\",\"https://example.com\",\"C:\\\\x\"]},{\"name\":\"B\",\"color\":\"#a1B2c3\"}],"
+                + "\"tasks\":[{\"title\":\"T\",\"tags\":[null,\" \",\"Web\",\"web\"]}]}");
+            var document = store.Load().Document;
+            Equal(true, Workspace.IsColor(document.Projects[0].Color));
+            Equal("#a1B2c3", document.Projects[1].Color);
+            Equal(@"https://example.com C:\x", string.Join(" ", document.Projects[0].Links));
+            Equal("web", string.Join(" ", document.Tasks.Single().Tags));
+        });
+    }
+
+    public static void Only_hex_codes_are_colors()
+    {
+        foreach (var good in new[] { "#5E6AD2", "#abc" }) Equal(true, Workspace.IsColor(good));
+        foreach (var bad in new[] { null, "", "red", "#12", "#5E6AD2\n", "#GGGGGG", "sc#1,0,0,0", "ContextColor file:///c:/x.icc 1,0" })
+            Equal(false, Workspace.IsColor(bad));
     }
 
     // ---- Helpers ----

@@ -68,8 +68,12 @@ namespace Locus.App
         /// <summary>Text comes first: cells from a spreadsheet, for example, are on the clipboard as text and as a picture.</summary>
         internal static bool HasImages(IDataObject data)
         {
-            if (data == null || data.GetDataPresent(DataFormats.UnicodeText)) return false;
-            return data.GetDataPresent("PNG") || data.GetDataPresent(DataFormats.Bitmap) || ImageFiles(data).Count > 0;
+            try
+            {
+                if (data == null || data.GetDataPresent(DataFormats.UnicodeText)) return false;
+                return data.GetDataPresent("PNG") || data.GetDataPresent(DataFormats.Bitmap) || ImageFiles(data).Count > 0;
+            }
+            catch (ExternalException) { return false; } // Another app is using the clipboard.
         }
 
         private static List<string> ImageFiles(IDataObject data)
@@ -106,7 +110,11 @@ namespace Locus.App
         {
             var isPng = Path.GetExtension(file).ToLowerInvariant() == ".png";
             var name = NewName(isPng ? ".png" : ".jpg");
-            if (isPng) File.Copy(file, PathOf(name));
+            if (isPng)
+            {
+                File.Copy(file, PathOf(name));
+                File.SetAttributes(PathOf(name), FileAttributes.Normal); // A read-only copy could never be deleted.
+            }
             else Picture.Import(file, PathOf(name));
             return name;
         }

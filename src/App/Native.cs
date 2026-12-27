@@ -66,6 +66,10 @@ namespace Locus.App
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, int flags);
 
+        /// <summary>Whether Windows sees a file type, such as ".exe", as one that can run code.</summary>
+        [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
+        public static extern bool AssocIsDangerous(string extension);
+
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr GetModuleHandle(string name);
 

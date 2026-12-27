@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Locus.Core
 {
@@ -30,6 +31,14 @@ namespace Locus.Core
         public static string TagColor(string tag)
         {
             return Palette[tag.Aggregate(7, (hash, c) => (hash * 31 + c) & 0xFFFFFF) % Palette.Length];
+        }
+
+        /// <summary>
+        /// Only "#RRGGBB" and "#RGB". WPF reads more than that: "ContextColor" followed by an address would download a file.
+        /// </summary>
+        public static bool IsColor(string text)
+        {
+            return text != null && Regex.IsMatch(text, @"^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})\z");
         }
 
         private readonly Document document;
@@ -390,7 +399,7 @@ namespace Locus.Core
             return next == typed.Length ? 4 : -1;
         }
 
-        private static List<string> CleanTags(IEnumerable<string> tags)
+        internal static List<string> CleanTags(IEnumerable<string> tags)
         {
             var clean = new List<string>();
             foreach (var tag in tags ?? Enumerable.Empty<string>())

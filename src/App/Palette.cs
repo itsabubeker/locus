@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using Locus.Core;
 
 namespace Locus.App
 {
@@ -95,13 +96,7 @@ namespace Locus.App
         /// <summary>Returns null for text that isn't a colour, such as a typo in a hand-edited file.</summary>
         public static Color? Parse(string text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return null;
-            try
-            {
-                var color = (Color)ColorConverter.ConvertFromString(text);
-                return Color.FromRgb(color.R, color.G, color.B);
-            }
-            catch (FormatException) { return null; }
+            return Workspace.IsColor(text) ? (Color)ColorConverter.ConvertFromString(text) : (Color?)null;
         }
 
         public static string ToHex(Color color)

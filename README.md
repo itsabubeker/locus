@@ -29,7 +29,7 @@ Drag a card to another column to change its status; it keeps its project. To cha
 A task can also have a checklist, a priority and images. Click the card to edit them. Paste images with `Ctrl+V`, there or on a selected card.
 
 The Overview has one row per project. A date in yellow means that the project has open tasks, but nothing changed for two weeks.
-Each project can have notes and links to its website, repository or folder. The links are in the header of the project.
+Each project can have notes and links to its website, repository or folder. The links are in the header of the project. Locus asks before it opens a link to a program.
 
 Drag projects in the sidebar to change their order. Pinned projects stay on top. Done shows the last 7 days; search finds everything.
 

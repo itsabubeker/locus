@@ -25,6 +25,9 @@ namespace Locus.App
 {
     static class Program
     {
+        /// <summary>File types that can run code but that Windows doesn't list as dangerous.</summary>
+        private static readonly string[] MoreProgramTypes = { ".py", ".pyw", ".jar", ".application", ".settingcontent-ms" };
+
         /// <summary>Options for development: --data FOLDER and --theme light|dark. Windows starts Locus with --tray.</summary>
         [STAThread]
         static int Main(string[] args)
@@ -34,7 +37,7 @@ namespace Locus.App
             // Two copies would overwrite each other's tasks, so a second start only opens the first one's board.
             bool isFirst;
             var openSignal = new EventWaitHandle(false, EventResetMode.AutoReset,
-                @"Local\Locus:" + folder.ToLowerInvariant().Replace('\\', '/'), out isFirst);
+                @"Local\Locus:" + folder.ToLowerInvariant().Replace('\\', '/').TrimEnd('/'), out isFirst);
             if (!isFirst)
             {
                 Native.AllowSetForegroundWindow(-1);
@@ -136,15 +139,36 @@ namespace Locus.App
             return e is IOException || e is UnauthorizedAccessException;
         }
 
-        /// <summary>Opens a web address, folder or file with the app that Windows uses for it.</summary>
+        /// <summary>Opens a web address, folder or file with the app that Windows uses for it. Asks before it runs a program.</summary>
         internal static void OpenOutside(string target)
         {
+            var isWeb = target.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || target.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+            if (!isWeb && !Directory.Exists(target))
+            {
+                // Without this check, Windows would look for a program with almost the same name.
+                if (!File.Exists(target))
+                {
+                    MessageBox.Show("Locus couldn't find this.\n\n" + target, "Locus");
+                    return;
+                }
+                if (CanRunCode(target) && MessageBox.Show("This file can run a program. Open it only if you trust it.\n\n" + target,
+                    "Locus", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+            }
             try { using (Process.Start(target)) { } }
             catch (Exception e)
             {
                 if (!(e is Win32Exception) && !IsFileProblem(e)) throw;
                 MessageBox.Show("Windows couldn't open this.\n\n" + target + "\n\n" + e.Message, "Locus");
             }
+        }
+
+        internal static bool CanRunCode(string file)
+        {
+            var name = file.Substring(file.LastIndexOfAny(new[] { '/', '\\' }) + 1).TrimEnd(' ', '.'); // Windows ignores these at the end.
+            var dot = name.LastIndexOf('.');
+            if (dot < 0) return true; // Windows may add ".exe" by itself.
+            var type = name.Substring(dot).ToLowerInvariant();
+            return MoreProgramTypes.Contains(type) || Native.AssocIsDangerous(type);
         }
 
         /// <summary>Loads a XAML file that the build script embedded in the exe.</summary>

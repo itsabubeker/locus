@@ -22,6 +22,8 @@ namespace Locus.Core
     /// </summary>
     public sealed class Store
     {
+        private static readonly string[] ImageTypes = { ".png", ".jpg", ".jpeg", ".gif", ".bmp" };
+
         private readonly string folder;
         private readonly string path;
         private readonly string backup;
@@ -79,7 +81,14 @@ namespace Locus.Core
             {
                 Guid ignored;
                 if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out ignored)) continue; // Not made by Locus.
-                if (!texts.Any(t => t.Contains(Path.GetFileName(file)))) File.Delete(file);
+                if (texts.Any(t => t.Contains(Path.GetFileName(file)))) continue;
+                try
+                {
+                    File.SetAttributes(file, FileAttributes.Normal); // A read-only file can't be deleted.
+                    File.Delete(file);
+                }
+                catch (IOException) { } // In use, for example. It must not keep the others from being deleted.
+                catch (UnauthorizedAccessException) { }
             }
         }
 
@@ -94,7 +103,10 @@ namespace Locus.Core
             return document;
         }
 
-        /// <summary>Fills gaps that a hand-edited file can have, so the rest of the app can trust the data.</summary>
+        /// <summary>
+        /// Fills gaps that a hand-edited file can have, so the rest of the app can trust the data. Other programs can change
+        /// the file too, so colours, links and images have to pass the same rules as in the app.
+        /// </summary>
         private static void Repair(Document document)
         {
             document.Version = Document.CurrentVersion;
@@ -106,20 +118,26 @@ namespace Locus.Core
             {
                 if (project.Id == null || !ids.Add(project.Id)) ids.Add(project.Id = Workspace.NewId());
                 project.Name = project.Name ?? "Untitled";
-                project.Color = project.Color ?? new Workspace(document).NextColor;
-                project.Links = Filled(project.Links, l => !string.IsNullOrWhiteSpace(l));
+                if (!Workspace.IsColor(project.Color)) project.Color = new Workspace(document).NextColor;
+                project.Links = Filled((project.Links ?? new List<string>()).Select(Workspace.CleanLink).Distinct().ToList(), l => l != null);
             }
             foreach (var task in document.Tasks)
             {
                 task.Id = task.Id ?? Workspace.NewId();
                 task.Title = task.Title ?? "Untitled";
-                task.Tags = task.Tags ?? new List<string>();
+                task.Tags = Workspace.CleanTags(task.Tags);
                 task.Steps = Filled(task.Steps, s => s != null && !string.IsNullOrWhiteSpace(s.Text));
-                // A plain file name, so that a strange file can't point outside the images folder.
-                task.Images = Filled(task.Images, i => !string.IsNullOrWhiteSpace(i) && i.IndexOfAny(Path.GetInvalidFileNameChars()) < 0);
+                task.Images = Filled(task.Images, IsImageName);
                 if (task.ProjectId != null && !ids.Contains(task.ProjectId)) task.ProjectId = null;
                 if (task.Status == Status.Done && task.CompletedAt == null) task.CompletedAt = task.CreatedAt;
             }
+        }
+
+        /// <summary>The plain name of a picture, so that a task can't open a program or something outside the images folder.</summary>
+        private static bool IsImageName(string name)
+        {
+            return name != null && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+                && ImageTypes.Contains(Path.GetExtension(name).ToLowerInvariant());
         }
 
         private static List<T> Filled<T>(List<T> list, Func<T, bool> isGood)
