@@ -109,6 +109,57 @@ namespace Locus.App
             menu.Items.Add(item);
         }
 
+        /// <summary>Opens a link of a project. Shows a short form of it, and all of it as a tooltip.</summary>
+        public static Button LinkButton(string link)
+        {
+            var isWeb = link.StartsWith("http", StringComparison.OrdinalIgnoreCase);
+            var content = new DockPanel();
+            content.Children.Add(Symbol(isWeb ? "Globe" : "Folder"));
+            content.Children.Add(new TextBlock { Text = LinkName(link), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+            var button = Button(content, "LinkButton", "Open " + link, () => Program.OpenOutside(link));
+            button.ToolTip = link;
+            return button;
+        }
+
+        /// <summary>"https://www.example.com/a/" becomes "example.com/a", and a path becomes the name of its folder or file.</summary>
+        internal static string LinkName(string link)
+        {
+            var text = link.TrimEnd('/', '\\');
+            var scheme = text.IndexOf("://", StringComparison.Ordinal);
+            if (scheme < 0)
+            {
+                var name = text.Substring(text.LastIndexOfAny(new[] { '/', '\\' }) + 1);
+                return name == "" ? link : name;
+            }
+            text = text.Substring(scheme + 3).Split('?', '#')[0].TrimEnd('/');
+            return text.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? text.Substring(4) : text;
+        }
+
+        /// <summary>A flag: an outline for high priority, filled for urgent.</summary>
+        public static Path Flag(Priority priority)
+        {
+            var isUrgent = priority == Priority.Urgent;
+            var flag = new Path { Data = Icon("Flag") }.Styled("IconLines");
+            flag.SetResourceReference(Shape.StrokeProperty, isUrgent ? "Danger" : "Doing");
+            if (isUrgent) flag.SetResourceReference(Shape.FillProperty, "Danger");
+            flag.ToolTip = NameOf(priority);
+            return flag.Named(NameOf(priority));
+        }
+
+        /// <summary>A cropped image with a thin outline. A missing file leaves an empty frame.</summary>
+        public static Border Thumbnail(ImageSource image, double width, double height)
+        {
+            var frame = new Border
+            {
+                Width = width, Height = height, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 5, 5),
+                Background = image == null ? null : new ImageBrush(image) { Stretch = Stretch.UniformToFill }
+            };
+            frame.SetResourceReference(Border.BorderBrushProperty, "Line");
+            return frame;
+        }
+
+        public static string NameOf(Priority priority) { return priority == Priority.High ? "High priority" : priority == Priority.Urgent ? "Urgent" : "No priority"; }
+
         public static string NameOf(Project project) { return project == null ? "No project" : project.Name; }
 
         public static string NameOf(Status status)
@@ -116,11 +167,18 @@ namespace Locus.App
             return status == Status.Todo ? "To do" : status.ToString();
         }
 
-        /// <summary>For example "Created Dec 25". Other years are shown too.</summary>
-        public static string CreatedText(TaskItem task)
+        /// <summary>For example "Dec 25". Other years are shown too.</summary>
+        public static string ShortDate(DateTime utc)
         {
-            var date = task.CreatedAt.ToLocalTime();
-            return "Created " + date.ToString(date.Year == DateTime.Now.Year ? "MMM d" : "MMM d, yyyy");
+            var date = utc.ToLocalTime();
+            return date.ToString(date.Year == DateTime.Now.Year ? "MMM d" : "MMM d, yyyy");
+        }
+
+        /// <summary>For example "3 days ago". After a month it is the date.</summary>
+        public static string Ago(DateTime utc)
+        {
+            var days = (DateTime.Now.Date - utc.ToLocalTime().Date).Days;
+            return days <= 0 ? "Today" : days == 1 ? "Yesterday" : days <= 30 ? days + " days ago" : ShortDate(utc);
         }
 
         public static Visibility ShowIf(bool condition)

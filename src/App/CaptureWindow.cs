@@ -14,9 +14,11 @@ namespace Locus.App
     /// </summary>
     sealed class CaptureWindow
     {
-        private const string DefaultHint = "#project   @tag";
+        private const string DefaultHint = "@project   #tag   ! high   !! urgent   Ctrl+Enter for backlog";
 
         private readonly Workspace workspace;
+        private readonly ImageStore images;
+        private readonly List<string> pasted = new List<string>();
         private readonly Window window;
         private readonly TextBox input;
         private readonly ListBox suggestions;
@@ -28,8 +30,9 @@ namespace Locus.App
         private Completion completion;
         private IntPtr previousWindow;
 
-        public CaptureWindow(Workspace workspace)
+        public CaptureWindow(Workspace workspace, ImageStore images)
         {
+            this.images = images;
             this.workspace = workspace;
             window = (Window)Program.LoadXaml("CaptureWindow.xaml");
             input = (TextBox)window.FindName("Input");
@@ -42,6 +45,7 @@ namespace Locus.App
             input.SelectionChanged += (s, e) => Refresh();
             input.PreviewKeyDown += OnKeyDown;
             DataObject.AddPastingHandler(input, OnPaste);
+            images.HandlePaste(input, names => { pasted.AddRange(names); Refresh(); });
             suggestions.PreviewMouseLeftButtonDown += OnSuggestionClick;
             // Clicking elsewhere hides the window but keeps the text for next time.
             window.Deactivated += (s, e) => window.Hide();
@@ -83,11 +87,18 @@ namespace Locus.App
 
         private void Cancel()
         {
+            images.Delete(pasted);
+            Close();
+        }
+
+        private void Close()
+        {
+            pasted.Clear();
             input.Clear();
             HideAndReturn();
         }
 
-        private void Save()
+        private void Save(Status status)
         {
             var capture = workspace.Parse(input.Text);
             if (capture.Title == "")
@@ -97,8 +108,9 @@ namespace Locus.App
                 hint.Text = "Type a title for the task first";
                 return;
             }
-            Cancel();
-            workspace.Add(capture);
+            var attached = pasted.ToList();
+            Close();
+            workspace.Add(capture, null, status, attached);
         }
 
         private void OnKeyDown(object sender, KeyEventArgs e)
@@ -107,7 +119,8 @@ namespace Locus.App
             if (e.Key == Key.Escape) Cancel();
             else if (e.Key == Key.Enter)
             {
-                if (completion == null || selected == null || selected.AlreadyTyped) Save();
+                if (Keyboard.Modifiers == ModifierKeys.Control) Save(Status.Backlog);
+                else if (completion == null || selected == null || selected.AlreadyTyped) Save(Status.Todo);
                 else Accept(selected);
             }
             else if (e.Key == Key.Tab)
@@ -157,6 +170,8 @@ namespace Locus.App
             var parts = new List<Suggestion>();
             if (capture.Project != null) parts.Add(Suggestion.ForProject(workspace, capture.Project));
             parts.AddRange(capture.Tags.Select(Suggestion.ForTag));
+            if (capture.Priority != Priority.None) parts.Add(Suggestion.ForPriority(capture.Priority));
+            if (pasted.Count > 0) parts.Add(new Suggestion { Name = pasted.Count == 1 ? "1 image" : pasted.Count + " images" });
             chips.ItemsSource = parts;
 
             hint.Text = DefaultHint;

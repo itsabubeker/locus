@@ -82,7 +82,7 @@ namespace Locus.App
 
             var found = projects.Select(p => new Result
             {
-                Symbol = "#", Color = p.Color, Name = p.Name, Detail = p.Archived ? "Archived project" : "Project",
+                Symbol = "@", Color = p.Color, Name = p.Name, Detail = p.Archived ? "Archived project" : "Project",
                 Open = () => OpenProject(p)
             }).ToList();
             found.AddRange(workspace.Search(query).Take(MaxTasks).Select(t =>

@@ -1,4 +1,6 @@
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -67,6 +69,9 @@ namespace Locus.App
                     + "\n\nThe damaged file is here:\n" + loaded.DamagedFile, "Locus");
 
             var workspace = new Workspace(loaded.Document);
+            var images = new ImageStore(folder);
+            try { store.DeleteUnusedImages(); }
+            catch (Exception e) { if (!IsFileProblem(e)) throw; } // Only a clean-up. The next start tries again.
             workspace.Changed += (s, e) => Save(store, workspace);
 
             // The board needs the GPU to scroll smoothly. In the tray, going without it saves memory.
@@ -78,7 +83,7 @@ namespace Locus.App
                 {
                     // Closing the board leaves Locus running in the tray.
                     RenderOptions.ProcessRenderMode = RenderMode.Default;
-                    board = MainWindow.Create(workspace, preferences);
+                    board = MainWindow.Create(workspace, preferences, images);
                     board.Closed += (s, e) =>
                     {
                         board = null;
@@ -91,7 +96,7 @@ namespace Locus.App
                 board.Activate();
             };
 
-            var capture = new CaptureWindow(workspace);
+            var capture = new CaptureWindow(workspace, images);
             using (new Background(openBoard, capture.Toggle, app.Shutdown, preferences))
             {
                 ThreadPool.RegisterWaitForSingleObject(openSignal,
@@ -129,6 +134,17 @@ namespace Locus.App
         internal static bool IsFileProblem(Exception e)
         {
             return e is IOException || e is UnauthorizedAccessException;
+        }
+
+        /// <summary>Opens a web address, folder or file with the app that Windows uses for it.</summary>
+        internal static void OpenOutside(string target)
+        {
+            try { using (Process.Start(target)) { } }
+            catch (Exception e)
+            {
+                if (!(e is Win32Exception) && !IsFileProblem(e)) throw;
+                MessageBox.Show("Windows couldn't open this.\n\n" + target + "\n\n" + e.Message, "Locus");
+            }
         }
 
         /// <summary>Loads a XAML file that the build script embedded in the exe.</summary>

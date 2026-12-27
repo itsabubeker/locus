@@ -14,16 +14,20 @@ namespace Locus.App
     /// <summary>One column per status. Inside a column, the cards are grouped by project.</summary>
     sealed class Board
     {
-        public static readonly Status[] AllColumns = { Status.Todo, Status.Doing, Status.Done };
+        public static readonly Status[] AllColumns = { Status.Backlog, Status.Todo, Status.Doing, Status.Done };
 
         /// <summary>The space between columns. A multiple of 4 is a whole number of pixels at every usual scale, so no border gets cut off.</summary>
         public const double Gap = 8;
 
         private const double ScrollEdge = 48;
+        private const double RailWidth = 40;
+        private const double ThumbnailHeight = 40;
+        private const int MaxThumbnails = 3;
 
         private readonly Workspace workspace;
-        private readonly Panel panel;
+        private readonly Grid panel;
         private readonly Canvas layer;
+        private readonly ImageStore images;
         private readonly Dictionary<Status, Shelf> shelves = new Dictionary<Status, Shelf>();
         private readonly Border marker = new Border { IsHitTestVisible = false };
         private readonly DispatcherTimer scrollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
@@ -38,6 +42,7 @@ namespace Locus.App
         private readonly List<Tile> newCards = new List<Tile>();
 
         private Status[] columns = AllColumns;
+        private bool isEmpty;
         private bool isGrouped;
         private bool isComposing;
         private bool isRebuilding;
@@ -52,6 +57,10 @@ namespace Locus.App
         public Action<Status> NewTask;
         public Func<Project, ContextMenu> ProjectMenu;
 
+        /// <summary>The backlog is a narrow strip until it is opened. Cards can be dropped on it either way.</summary>
+        public bool IsBacklogOpen;
+        public Action ToggleBacklog;
+
         /// <summary>The sidebar row under a point, so that cards can be dropped on a project there.</summary>
         public Func<Point, Tile> SidebarProjectAt;
 
@@ -60,6 +69,9 @@ namespace Locus.App
         {
             public Border Frame;
             public TextBlock Count;
+            public TextBlock RailCount; // The strip, and its count, are null for the columns that are always open.
+            public Tile Rail;
+            public FrameworkElement Layout;
             public ScrollViewer Scroller;
             public StackPanel Content;
         }
@@ -98,6 +110,9 @@ namespace Locus.App
             public string Tags { get; private set; } // Joined, to compare them easily.
             public string Notes { get; private set; } // The first line.
             public string Created { get; private set; }
+            public Priority Priority { get; private set; }
+            public string Steps { get; private set; } // For example "2/5", or empty.
+            public string Images { get; private set; }
             public bool IsDone { get { return Status == Status.Done; } }
             private Status Status { get; set; }
             private string ProjectId { get; set; } // Decides the colour.
@@ -108,7 +123,10 @@ namespace Locus.App
                 Title = task.Title;
                 Tags = string.Join(" ", task.Tags);
                 Notes = (task.Notes ?? "").Trim().Split('\r', '\n')[0];
-                Created = Ui.CreatedText(task);
+                Created = Ui.ShortDate(task.CreatedAt);
+                Priority = task.Priority;
+                Steps = task.Steps == null ? "" : task.Steps.Count(s => s.IsDone) + "/" + task.Steps.Count;
+                Images = task.Images == null ? "" : string.Join(" ", task.Images);
                 Status = task.Status;
                 ProjectId = task.ProjectId;
             }
@@ -116,18 +134,22 @@ namespace Locus.App
             public bool LooksLike(Card other)
             {
                 return Title == other.Title && Tags == other.Tags && Notes == other.Notes
+                    && Priority == other.Priority && Steps == other.Steps && Images == other.Images
                     && Created == other.Created && Status == other.Status && ProjectId == other.ProjectId;
             }
         }
 
-        public Board(Workspace workspace, Panel panel, Canvas layer)
+        public Board(Workspace workspace, Grid panel, Canvas layer, ImageStore images)
         {
             this.workspace = workspace;
             this.panel = panel;
             this.layer = layer;
+            this.images = images;
             foreach (var status in AllColumns)
             {
                 shelves[status] = NewShelf(status);
+                Grid.SetColumn(shelves[status].Frame, panel.ColumnDefinitions.Count);
+                panel.ColumnDefinitions.Add(new ColumnDefinition());
                 panel.Children.Add(shelves[status].Frame);
             }
 
@@ -160,14 +182,21 @@ namespace Locus.App
 
             var shownProjects = projects.ToList();
             var counts = new Dictionary<Status, int>();
-            foreach (var shelf in shelves) shelf.Value.Frame.Visibility = Ui.ShowIf(columns.Contains(shelf.Key));
+            ShowShelves();
             foreach (var column in columns)
             {
                 counts[column] = 0;
+                if (IsRail(column))
+                {
+                    counts[column] = shownProjects.Sum(p => TasksIn(p, column, tag).Count);
+                    shelves[column].RailCount.Text = counts[column].ToString();
+                    shelves[column].RailCount.Visibility = Ui.ShowIf(counts[column] > 0);
+                    continue;
+                }
                 var content = new List<UIElement>();
                 foreach (var project in shownProjects)
                 {
-                    var tasks = workspace.Column(project, column).Where(t => tag == null || t.Tags.Contains(tag)).ToList();
+                    var tasks = TasksIn(project, column, tag);
                     counts[column] += tasks.Count;
                     if (isGrouped && tasks.Count == 0 && !IsComposingIn(project, column)) continue;
 
@@ -182,6 +211,7 @@ namespace Locus.App
                 Update(shelves[column].Content, content);
                 shelves[column].Count.Text = counts[column].ToString();
             }
+            isEmpty = groups.Count == 0 && counts.Values.Sum() == 0;
             if (newCards.Count == 1) newCards[0].Appear(); // Just added or moved here, not a whole new view.
 
             isRebuilding = false;
@@ -190,7 +220,28 @@ namespace Locus.App
             return counts;
         }
 
-        public bool IsEmpty { get { return groups.Count == 0; } }
+        public bool IsEmpty { get { return isEmpty; } }
+
+        private bool IsRail(Status column) { return column == Status.Backlog && !IsBacklogOpen; }
+
+        private List<TaskItem> TasksIn(Project project, Status column, string tag)
+        {
+            return workspace.Column(project, column).Where(t => tag == null || t.Tags.Contains(tag)).ToList();
+        }
+
+        private void ShowShelves()
+        {
+            foreach (var shelf in shelves)
+            {
+                var isShown = columns.Contains(shelf.Key);
+                var isRail = IsRail(shelf.Key);
+                shelf.Value.Frame.Visibility = Ui.ShowIf(isShown);
+                shelf.Value.Layout.Visibility = Ui.ShowIf(!isRail);
+                if (shelf.Value.Rail != null) shelf.Value.Rail.Visibility = Ui.ShowIf(isRail);
+                panel.ColumnDefinitions[Grid.GetColumn(shelf.Value.Frame)].Width =
+                    !isShown ? new GridLength(0) : isRail ? new GridLength(RailWidth + Gap) : new GridLength(1, GridUnitType.Star);
+            }
+        }
 
         /// <summary>Starts a new view: back to the top, with a short animation.</summary>
         public void Appear()
@@ -204,42 +255,79 @@ namespace Locus.App
 
         private Shelf NewShelf(Status status)
         {
-            var head = new DockPanel { Height = 46, Margin = new Thickness(23, 0, 9, 0), LastChildFill = false };
+            var head = new DockPanel { Height = 40, Margin = new Thickness(20, 0, 7, 0), };
             head.Children.Add(new StatusIcon(status) { VerticalAlignment = VerticalAlignment.Center });
             var name = Ui.Text(Ui.NameOf(status), "ColumnTitle");
-            name.Margin = new Thickness(11, 0, 8, 1); // Lines the name up with the titles on the cards.
+            name.Margin = new Thickness(8, 0, 8, 1); // Lines the name up with the titles on the cards.
             head.Children.Add(name);
             var count = Ui.Text("", "Muted");
             head.Children.Add(count);
+            // One line high: in a narrow column, a button that doesn't fit wraps out of sight.
+            var buttons = new WrapPanel { Height = 28, HorizontalAlignment = HorizontalAlignment.Right, ClipToBounds = true };
+            if (status == Status.Backlog)
+            {
+                var hide = Ui.Button(Ui.Icon("ChevronLeft"), "Icon", "Hide backlog", () => ToggleBacklog());
+                hide.ToolTip = "Hide (Ctrl+B)";
+                buttons.Children.Add(hide);
+            }
             if (status != Status.Done)
             {
                 var add = Ui.Button(Ui.Icon("Plus"), "Icon", "Add task to " + Ui.NameOf(status), () => NewTask(status));
                 add.ToolTip = "Add task";
-                DockPanel.SetDock(add, Dock.Right);
-                head.Children.Add(add);
+                buttons.Children.Add(add);
             }
+            head.Children.Add(buttons);
 
             var top = new Border { Child = head }.Styled("ShelfHeadPanel");
             DockPanel.SetDock(top, Dock.Top);
             // Always leaves room for the scroll bar, so that cards don't change width.
-            var content = new StackPanel { Margin = new Thickness(9, 10, 1, 4) };
+            var content = new StackPanel { Margin = new Thickness(8, 8, 0, 4) };
             content.SetResourceReference(Panel.BackgroundProperty, "ShelfFill"); // For sharp text. See MainWindow.xaml.
             RenderOptions.SetClearTypeHint(content, ClearTypeHint.Enabled);
             var scroller = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Visible, Focusable = false };
             var layout = new DockPanel();
             layout.Children.Add(top);
             layout.Children.Add(new Border { Child = scroller }.Styled("ShelfBodyPanel"));
-            return new Shelf
+            var parts = new Grid();
+            parts.Children.Add(layout);
+            var shelf = new Shelf
             {
-                Frame = new Border { Child = layout, Margin = new Thickness(Gap / 2, 0, Gap / 2, 0) }.Styled("ShelfPanel"),
-                Count = count, Scroller = scroller, Content = content
+                Frame = new Border { Child = parts, Margin = new Thickness(Gap / 2, 0, Gap / 2, 0) }.Styled("ShelfPanel"),
+                Layout = layout, Count = count, Scroller = scroller, Content = content
             };
+            if (status == Status.Backlog)
+            {
+                shelf.RailCount = Ui.Text("", "Muted");
+                shelf.Rail = NewRail(shelf.RailCount);
+                parts.Children.Add(shelf.Rail);
+            }
+            return shelf;
+        }
+
+        /// <summary>What shows of the backlog while it is closed.</summary>
+        private Tile NewRail(TextBlock count)
+        {
+            var content = new StackPanel();
+            content.Children.Add(new StatusIcon(Status.Backlog) { HorizontalAlignment = HorizontalAlignment.Center });
+            count.HorizontalAlignment = HorizontalAlignment.Center;
+            count.Margin = new Thickness(0, 10, 0, 0);
+            content.Children.Add(count);
+            var name = Ui.Text(Ui.NameOf(Status.Backlog), "Muted");
+            name.TextWrapping = TextWrapping.NoWrap;
+            name.LayoutTransform = new RotateTransform(90);
+            name.HorizontalAlignment = HorizontalAlignment.Center;
+            name.Margin = new Thickness(0, 10, 0, 0);
+            content.Children.Add(name);
+            var rail = new Tile { Content = content, ToolTip = "Open the backlog (Ctrl+B), or drop unclear tasks here" }
+                .Styled("RailTile").Named("Open backlog");
+            rail.Click += () => ToggleBacklog();
+            return rail;
         }
 
         private static UIElement EmptyNote(Status column)
         {
-            var text = column == Status.Todo ? "Nothing to do" : column == Status.Doing ? "Nothing in progress" : "Nothing finished this week";
-            return new Border { Padding = new Thickness(15, 8, 8, 8), Child = Ui.Text(text, "Muted") };
+            var text = column == Status.Backlog ? "Unclear ideas can wait here" : column == Status.Todo ? "Nothing to do" : column == Status.Doing ? "Nothing in progress" : "Nothing finished this week";
+            return new Border { Padding = new Thickness(12, 8, 8, 8), Child = Ui.Text(text, "Muted") };
         }
 
         private bool IsComposingIn(Project project, Status column)
@@ -257,7 +345,7 @@ namespace Locus.App
         private void UpdateGroup(Group group, List<TaskItem> tasks, bool canCollapse)
         {
             group.Header = isGrouped ? GroupHeader(group, tasks.Count, canCollapse) : null;
-            group.Root.Margin = new Thickness(0, 0, 0, isGrouped ? 6 : 0);
+            group.Root.Margin = new Thickness(0, 0, 0, isGrouped ? 4 : 0);
             var parts = new List<UIElement>();
             if (group.Header != null) parts.Add(group.Header);
             if (group.IsOpen) parts.Add(group.Cell);
@@ -315,7 +403,7 @@ namespace Locus.App
         private FrameworkElement GroupHeader(Group group, int taskCount, bool canCollapse)
         {
             var project = group.Project;
-            var row = new DockPanel { Height = 32, Background = Brushes.Transparent, Margin = new Thickness(0, 0, 0, 5) };
+            var row = new DockPanel { Height = 28, Background = Brushes.Transparent, Margin = new Thickness(0, 0, 0, 4) };
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal }.Styled("HoverButtons");
             DockPanel.SetDock(buttons, Dock.Right);
@@ -355,7 +443,7 @@ namespace Locus.App
             title.Children.Add(count);
             var name = Ui.Text(Ui.NameOf(project), "Title");
             name.TextTrimming = TextTrimming.CharacterEllipsis;
-            name.Margin = new Thickness(9, 0, 8, 1);
+            name.Margin = new Thickness(8, 0, 8, 1);
             title.Children.Add(name);
             var open = new Tile { Content = title, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center }
                 .Styled("GroupNameTile").Named("Open " + Ui.NameOf(project));
@@ -367,11 +455,12 @@ namespace Locus.App
         private Tile CardTile(TaskItem task, Card card, out StatusIcon check)
         {
             var color = Ui.ColorOf(workspace.ProjectOf(task));
-            var text = new StackPanel { Margin = new Thickness(27, -2, 30, 0) };
+            var text = new StackPanel { Margin = new Thickness(24, -1, 26, 0) };
             text.Children.Add(Ui.Text(card.Title, card.IsDone ? "DoneTitle" : "CardTitle"));
             if (card.Notes != "") text.Children.Add(Ui.Text(card.Notes, "NotesLine"));
+            if (task.Images != null) text.Children.Add(Thumbnails(task));
 
-            check = new StatusIcon(task.Status, task.Status == Status.Todo ? Palette.Solid(color) : null)
+            check = new StatusIcon(task.Status, task.Status == Status.Todo || task.Status == Status.Backlog ? Palette.Solid(color) : null)
             {
                 HorizontalAlignment = HorizontalAlignment.Left,
                 ToolTip = card.IsDone ? "Move back to To do" : "Mark as done",
@@ -386,16 +475,23 @@ namespace Locus.App
             more.VerticalAlignment = VerticalAlignment.Top;
             more.Margin = new Thickness(0, -6, 0, -6);
 
-            var head = new Grid { Margin = new Thickness(14, 12, 8, 12) };
+            var head = new Grid { Margin = new Thickness(11, 9, 6, 9) };
             head.Children.Add(text);
             head.Children.Add(check);
             head.Children.Add(more);
 
             var details = new WrapPanel();
+            if (card.Priority != Priority.None)
+            {
+                var flag = Ui.Flag(card.Priority);
+                flag.Margin = new Thickness(0, 0, 7, 0);
+                details.Children.Add(flag);
+            }
             var created = Ui.Text(card.Created, "SmallMuted");
-            created.Margin = new Thickness(0, 4, 10, 5); // As high as a tag, so that every footer is.
-            created.ToolTip = task.CreatedAt.ToLocalTime().ToString("f");
+            created.Margin = new Thickness(0, 4, 9, 4); // As high as a tag, so that every footer is.
+            created.ToolTip = "Created " + task.CreatedAt.ToLocalTime().ToString("f");
             details.Children.Add(created);
+            if (card.Steps != "") details.Children.Add(StepCount(task, card));
             foreach (var tag in task.Tags) details.Children.Add(Ui.TagPill(tag));
 
             var content = new StackPanel();
@@ -420,6 +516,27 @@ namespace Locus.App
             return tile;
         }
 
+        private static FrameworkElement StepCount(TaskItem task, Card card)
+        {
+            var count = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 9, 0), Background = Brushes.Transparent };
+            var symbol = Ui.Symbol("Steps");
+            symbol.Margin = new Thickness(0, 0, 4, 0);
+            if (task.Steps.All(s => s.IsDone)) symbol.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Accent");
+            count.Children.Add(symbol);
+            count.Children.Add(Ui.Text(card.Steps, "SmallMuted"));
+            count.ToolTip = string.Join("\n", task.Steps.Select(s => (s.IsDone ? "\u2713  " : "\u2013  ") + s.Text));
+            return count;
+        }
+
+        private FrameworkElement Thumbnails(TaskItem task)
+        {
+            var row = new WrapPanel { Margin = new Thickness(0, 7, 0, 0) };
+            foreach (var name in task.Images.Take(MaxThumbnails))
+                row.Children.Add(Ui.Thumbnail(images.Thumbnail(name, ThumbnailHeight), 52, ThumbnailHeight));
+            if (task.Images.Count > MaxThumbnails) row.Children.Add(Ui.Text("+" + (task.Images.Count - MaxThumbnails), "SmallMuted"));
+            return row;
+        }
+
         /// <summary>Opens the options of a card below a button, or at the pointer when there is none.</summary>
         private void OpenMenu(Tile tile, TaskItem task, Button button)
         {
@@ -430,6 +547,12 @@ namespace Locus.App
             {
                 var next = status;
                 menu.AddItem("Move to " + Ui.NameOf(next), () => workspace.MoveTask(task, workspace.ProjectOf(task), next, null));
+            }
+            foreach (var priority in new[] { Priority.Urgent, Priority.High, Priority.None }.Where(p => p != task.Priority))
+            {
+                var next = priority;
+                menu.AddItem(next == Priority.None ? "Remove priority" : "Mark as " + (next == Priority.High ? "high priority" : "urgent"),
+                    () => workspace.SetPriority(task, next));
             }
             menu.AddItem("Delete", () => DeleteTask(task), "Del");
             if (button != null)
@@ -455,7 +578,7 @@ namespace Locus.App
             composeProject = project;
             composeStatus = status;
             Redraw();
-            composer.Tag = isGrouped && project == null ? "Task name  #project  @tag" : "Task name  @tag";
+            composer.Tag = isGrouped && project == null ? "Task name  @project  #tag  !" : "Task name  #tag  !";
             composer.Focus();
             composer.BringIntoView();
         }
@@ -521,11 +644,13 @@ namespace Locus.App
             {
                 case Key.Delete:
                     if (move) return false;
-                    var cards = group.Cards;
-                    var index = cards.IndexOf(tile);
-                    var next = cards.ElementAtOrDefault(index + 1) ?? cards.ElementAtOrDefault(index - 1);
-                    if (next != null) next.Focus();
+                    FocusNeighbour(group, tile);
                     DeleteTask(task);
+                    return true;
+                case Key.V:
+                    var pasted = move ? images.PasteFromClipboard() : null;
+                    if (pasted == null) return false;
+                    if (pasted.Count > 0) workspace.AddImages(task, pasted);
                     return true;
                 case Key.Up:
                 case Key.Down:
@@ -542,8 +667,9 @@ namespace Locus.App
                     var direction = key == Key.Left ? -1 : 1;
                     if (move)
                     {
-                        if (columns.Length > 1 && column + direction >= 0 && column + direction < columns.Length)
-                            workspace.MoveTask(task, group.Project, columns[column + direction], null);
+                        if (columns.Length == 1 || column + direction < 0 || column + direction >= columns.Length) return true;
+                        if (IsRail(columns[column + direction])) FocusNeighbour(group, tile); // The card itself disappears.
+                        workspace.MoveTask(task, group.Project, columns[column + direction], null);
                         return true;
                     }
                     for (var c = column + direction; c >= 0 && c < columns.Length; c += direction)
@@ -567,6 +693,13 @@ namespace Locus.App
             var index = tasks.IndexOf(task) + step;
             if (index < 0 || index >= tasks.Count) return;
             workspace.MoveTask(task, group.Project, task.Status, step < 0 ? tasks[index] : tasks.ElementAtOrDefault(index + 1));
+        }
+
+        private static void FocusNeighbour(Group group, Tile tile)
+        {
+            var cards = group.Cards;
+            var index = cards.IndexOf(tile);
+            FocusTile(cards.ElementAtOrDefault(index + 1) ?? cards.ElementAtOrDefault(index - 1));
         }
 
         private static void FocusTile(Tile tile)

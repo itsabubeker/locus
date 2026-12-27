@@ -4,6 +4,18 @@ using System.Linq;
 
 namespace Locus.Core
 {
+    /// <summary>Everything that the task editor can change at once.</summary>
+    public sealed class TaskDetails
+    {
+        public string Title { get; set; }
+        public string Notes { get; set; }
+        public Project Project { get; set; }
+        public IEnumerable<string> Tags { get; set; }
+        public Priority Priority { get; set; }
+        public IEnumerable<Step> Steps { get; set; }
+        public IEnumerable<string> Images { get; set; }
+    }
+
     /// <summary>Every rule about projects and tasks. The UI changes data only through this class.</summary>
     public sealed class Workspace
     {
@@ -42,9 +54,10 @@ namespace Locus.Core
 
         // ---- Projects ----
 
+        /// <summary>Pinned projects first.</summary>
         public IEnumerable<Project> ActiveProjects
         {
-            get { return document.Projects.Where(p => !p.Archived); }
+            get { return document.Projects.Where(p => !p.Archived).OrderByDescending(p => p.Pinned); }
         }
 
         /// <summary>Matches the exact name first, then the typed form ("client-a" finds "Client A").</summary>
@@ -81,6 +94,43 @@ namespace Locus.Core
             OnChanged();
         }
 
+        public void SetPinned(Project project, bool pinned)
+        {
+            project.Pinned = pinned;
+            OnChanged();
+        }
+
+        public void SetProjectDetails(Project project, string notes, IEnumerable<string> links)
+        {
+            project.Notes = string.IsNullOrWhiteSpace(notes) ? null : notes;
+            project.Links = NullIfEmpty(links);
+            OnChanged();
+        }
+
+        /// <summary>
+        /// Turns typed text into a web address or an absolute path, or returns null when it is neither. "example.com/a" gets
+        /// "https://", and the quotes that "Copy as path" adds are removed.
+        /// </summary>
+        public static string CleanLink(string text)
+        {
+            var link = (text ?? "").Trim().Trim('"').Trim();
+            if (link == "") return null;
+            if (link.StartsWith(@"\\") || (link.Length > 2 && char.IsLetter(link[0]) && link[1] == ':' && (link[2] == '\\' || link[2] == '/')))
+                return link;
+            if (link.Any(char.IsWhiteSpace)) return null;
+
+            Uri address;
+            if (link.IndexOf("://", StringComparison.Ordinal) < 0)
+            {
+                var host = link.Split('/', '?', '#')[0];
+                if (!host.Contains(".") && !host.StartsWith("localhost", StringComparison.OrdinalIgnoreCase)) return null;
+                link = "https://" + link;
+            }
+            var isWeb = Uri.TryCreate(link, UriKind.Absolute, out address) && address.Host != ""
+                && (address.Scheme == Uri.UriSchemeHttp || address.Scheme == Uri.UriSchemeHttps);
+            return isWeb ? link : null;
+        }
+
         public bool HasTasks(Project project)
         {
             return document.Tasks.Any(t => t.ProjectId == project.Id);
@@ -94,13 +144,26 @@ namespace Locus.Core
             OnChanged();
         }
 
-        /// <summary>Places a project above another one, or last when <paramref name="before"/> is null.</summary>
+        /// <summary>
+        /// Places a project above another one, or last when <paramref name="before"/> is null. Among pinned projects it gets
+        /// pinned, and among the others it loses its pin. On the border between them it stays as it is.
+        /// </summary>
         public void MoveProject(Project project, Project before)
         {
-            if (MoveInList(document.Projects, project, before)) OnChanged();
+            if (project == before) return;
+            var others = ActiveProjects.Where(p => p != project).ToList();
+            var index = before == null ? others.Count : others.IndexOf(before);
+            var above = index > 0 ? others[index - 1] : null;
+            if (before != null && before.Pinned) project.Pinned = true;
+            else if (above != null && !above.Pinned) project.Pinned = false;
+
+            // The last of the pinned ones: "above the first other project" would put it before pins further down the list.
+            if (project.Pinned && before != null && !before.Pinned) before = null;
+            MoveInList(document.Projects, project, before);
+            OnChanged();
         }
 
-        /// <summary>Best matches for the text after '#'. Closer matches first, then recently used.</summary>
+        /// <summary>Best matches for the text after '@'. Closer matches first, then recently used.</summary>
         public List<Project> SuggestProjects(string typed, bool includeArchived = false)
         {
             var slug = CaptureParser.Slug(typed);
@@ -118,14 +181,14 @@ namespace Locus.Core
 
         public Capture Parse(string text)
         {
-            return CaptureParser.Parse(text, name => FindProject(name) != null);
+            return CaptureParser.Parse(text, name => FindProject(name) != null, name => AllTags().Contains(name));
         }
 
         /// <summary>
-        /// Adds a captured task at the end of its column. Without a "#project" it goes to the fallback. Creates the project if it is new and brings it
+        /// Adds a captured task at the end of its column. Without a "@project" it goes to the fallback. Creates the project if it is new and brings it
         /// back if it was archived. Returns null when there is no title.
         /// </summary>
-        public TaskItem Add(Capture capture, Project fallback = null, Status status = Status.Todo)
+        public TaskItem Add(Capture capture, Project fallback = null, Status status = Status.Todo, IEnumerable<string> images = null)
         {
             if (string.IsNullOrWhiteSpace(capture.Title)) return null;
 
@@ -135,7 +198,7 @@ namespace Locus.Core
             if (project != null)
             {
                 project.Archived = false;
-                project.LastUsedAt = utcNow();
+                Touch(project);
             }
 
             var task = new TaskItem
@@ -144,6 +207,8 @@ namespace Locus.Core
                 Title = capture.Title.Trim(),
                 ProjectId = IdOf(project),
                 Tags = CleanTags(capture.Tags),
+                Priority = capture.Priority,
+                Images = NullIfEmpty(images),
                 Status = status,
                 CreatedAt = utcNow(),
                 CompletedAt = status == Status.Done ? utcNow() : (DateTime?)null
@@ -153,13 +218,32 @@ namespace Locus.Core
             return task;
         }
 
-        public void EditTask(TaskItem task, string title, string notes, Project project, IEnumerable<string> tags)
+        public void EditTask(TaskItem task, TaskDetails details)
         {
-            if (string.IsNullOrWhiteSpace(title)) throw new ArgumentException("A task needs a title.");
-            task.Title = title.Trim();
-            task.Notes = string.IsNullOrWhiteSpace(notes) ? null : notes;
-            task.ProjectId = IdOf(project);
-            task.Tags = CleanTags(tags);
+            if (string.IsNullOrWhiteSpace(details.Title)) throw new ArgumentException("A task needs a title.");
+            task.Title = details.Title.Trim();
+            task.Notes = string.IsNullOrWhiteSpace(details.Notes) ? null : details.Notes;
+            task.ProjectId = IdOf(details.Project);
+            task.Tags = CleanTags(details.Tags);
+            task.Priority = details.Priority;
+            task.Steps = NullIfEmpty((details.Steps ?? Enumerable.Empty<Step>()).Where(s => !string.IsNullOrWhiteSpace(s.Text))
+                .Select(s => new Step { Text = s.Text.Trim(), IsDone = s.IsDone }));
+            task.Images = NullIfEmpty(details.Images);
+            Touch(details.Project);
+            OnChanged();
+        }
+
+        public void SetPriority(TaskItem task, Priority priority)
+        {
+            task.Priority = priority;
+            Touch(ProjectOf(task));
+            OnChanged();
+        }
+
+        public void AddImages(TaskItem task, IEnumerable<string> images)
+        {
+            task.Images = NullIfEmpty((task.Images ?? new List<string>()).Concat(images));
+            Touch(ProjectOf(task));
             OnChanged();
         }
 
@@ -171,6 +255,7 @@ namespace Locus.Core
             else if (task.Status != Status.Done) task.CompletedAt = utcNow();
             task.ProjectId = IdOf(project);
             task.Status = status;
+            Touch(project);
             OnChanged();
         }
 
@@ -214,7 +299,8 @@ namespace Locus.Core
                 .Where(t =>
                 {
                     var project = t.ProjectId == null ? "" : names[t.ProjectId];
-                    var text = string.Join("\n", t.Title, t.Notes, project, string.Join("\n", t.Tags));
+                    var steps = t.Steps == null ? "" : string.Join("\n", t.Steps.Select(s => s.Text));
+                    var text = string.Join("\n", t.Title, t.Notes, project, string.Join("\n", t.Tags), steps);
                     return words.All(w => text.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
                 })
                 .OrderBy(t => t.Status == Status.Done)
@@ -266,8 +352,19 @@ namespace Locus.Core
             if (clash != null)
                 throw new ArgumentException(SameText(clash.Name, trimmed)
                     ? "You already have a project called " + clash.Name + "."
-                    : "Too close to " + clash.Name + ". You would type #" + slug + " for both.");
+                    : "Too close to " + clash.Name + ". You would type @" + slug + " for both.");
             return trimmed;
+        }
+
+        private void Touch(Project project)
+        {
+            if (project != null) project.LastUsedAt = utcNow();
+        }
+
+        internal static List<T> NullIfEmpty<T>(IEnumerable<T> items)
+        {
+            var list = items == null ? null : items.ToList();
+            return list == null || list.Count == 0 ? null : list;
         }
 
         private static bool MoveInList<T>(List<T> list, T item, T before) where T : class

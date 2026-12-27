@@ -4,7 +4,17 @@ using System.Runtime.Serialization;
 
 namespace Locus.Core
 {
-    public enum Status { Todo, Doing, Done }
+    public enum Status { Todo, Doing, Done, Backlog }
+
+    public enum Priority { None, High, Urgent }
+
+    /// <summary>One small step inside a task.</summary>
+    [DataContract]
+    public sealed class Step
+    {
+        [DataMember(Name = "text", Order = 0)] public string Text { get; set; }
+        [DataMember(Name = "done", Order = 1, EmitDefaultValue = false)] public bool IsDone { get; set; }
+    }
 
     [DataContract]
     public sealed class Project
@@ -16,8 +26,14 @@ namespace Locus.Core
         [DataMember(Name = "archived", Order = 4, EmitDefaultValue = false)] public bool Archived { get; set; }
         [DataMember(Name = "createdAt", Order = 5)] public DateTime CreatedAt { get; set; }
 
-        /// <summary>When a task was last added. Puts recent projects first in suggestions.</summary>
+        /// <summary>When one of its tasks last changed. Puts recent projects first in suggestions.</summary>
         [DataMember(Name = "lastUsedAt", Order = 6)] public DateTime LastUsedAt { get; set; }
+
+        [DataMember(Name = "pinned", Order = 7, EmitDefaultValue = false)] public bool Pinned { get; set; }
+        [DataMember(Name = "notes", Order = 8, EmitDefaultValue = false)] public string Notes { get; set; }
+
+        /// <summary>Web addresses, folders and files. Null when there are none.</summary>
+        [DataMember(Name = "links", Order = 9, EmitDefaultValue = false)] public List<string> Links { get; set; }
     }
 
     [DataContract]
@@ -35,6 +51,21 @@ namespace Locus.Core
         [DataMember(Name = "createdAt", Order = 6)] public DateTime CreatedAt { get; set; }
         [DataMember(Name = "completedAt", Order = 7, EmitDefaultValue = false)] public DateTime? CompletedAt { get; set; }
 
+        public Priority Priority { get; set; }
+
+        /// <summary>Null when there are none, as with the images.</summary>
+        [DataMember(Name = "steps", Order = 9, EmitDefaultValue = false)] public List<Step> Steps { get; set; }
+
+        /// <summary>File names in the images folder.</summary>
+        [DataMember(Name = "images", Order = 10, EmitDefaultValue = false)] public List<string> Images { get; set; }
+
+        [DataMember(Name = "priority", Order = 8, EmitDefaultValue = false)]
+        private string PriorityText
+        {
+            get { return Priority == Priority.None ? null : Priority.ToString().ToLowerInvariant(); }
+            set { Priority = value == "urgent" ? Priority.Urgent : value == "high" ? Priority.High : Priority.None; }
+        }
+
         // The serializer writes enums as numbers; words keep the file readable.
         [DataMember(Name = "status", Order = 5)]
         private string StatusText
@@ -47,6 +78,7 @@ namespace Locus.Core
                     case "todo": Status = Status.Todo; break;
                     case "doing": Status = Status.Doing; break;
                     case "done": Status = Status.Done; break;
+                    case "backlog": Status = Status.Backlog; break;
                     default: throw new SerializationException("Unknown task status: " + value);
                 }
             }
@@ -57,7 +89,8 @@ namespace Locus.Core
     [DataContract]
     public sealed class Document
     {
-        public const int CurrentVersion = 1;
+        /// <summary>Version 2 added the backlog, priorities, steps, images, pins, notes and links.</summary>
+        public const int CurrentVersion = 2;
 
         [DataMember(Name = "version", Order = 0)] public int Version { get; set; }
         [DataMember(Name = "projects", Order = 1)] public List<Project> Projects { get; set; }

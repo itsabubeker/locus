@@ -15,16 +15,23 @@ For development, `Locus.exe` accepts `--data FOLDER` to use separate data and `-
 
 ## Use
 
-Press `Ctrl+Alt+Space` anywhere and type a task, for example `Fix login bug #locus @urgent`.
+Press `Ctrl+Alt+Space` anywhere and type a task, for example `Fix login bug @locus #web !`.
 
-- `#` sets the project and `@` adds a tag. Names that don't exist yet are created.
+- `@` sets the project and `#` adds a tag. Names that don't exist yet are created.
+- `!` means high priority and `!!` means urgent, as a word of its own.
+- `Ctrl+Enter` saves the task to the backlog. `Ctrl+V` attaches a copied image, such as a screenshot.
 - `Tab` or `Enter` picks a suggestion. `Enter` saves the task and `Esc` cancels.
 - Clicking elsewhere hides the window but keeps what you typed.
 
-The board has a column for To do, Doing and Done. In All projects, each column groups its cards by project. Projects without tasks are only in the sidebar.
+The board has a column for To do, Doing and Done. Next to them is the backlog, for tasks that aren't clear yet. It is a narrow strip until you open it, and you can drop cards on it either way. Backlog tasks don't count as open. In All projects, each column groups its cards by project. Projects without tasks are only in the sidebar.
 
 Drag a card to another column to change its status; it keeps its project. To change the project, drop the card on a project's name, in a column or in the sidebar. Click a card to edit it, or use its `…` button or a right-click for more options.
-Drag projects in the sidebar to change their order. Done shows the last 7 days; search finds everything.
+A task can also have a checklist, a priority and images. Click the card to edit them. Paste images with `Ctrl+V`, there or on a selected card.
+
+The Overview has one row per project. A date in yellow means that the project has open tasks, but nothing changed for two weeks.
+Each project can have notes and links to its website, repository or folder. The links are in the header of the project.
+
+Drag projects in the sidebar to change their order. Pinned projects stay on top. Done shows the last 7 days; search finds everything.
 
 | Shortcut | Action |
 |---|---|
@@ -32,10 +39,13 @@ Drag projects in the sidebar to change their order. Done shows the last 7 days; 
 | `Ctrl+1` to `Ctrl+9` | Open a project |
 | `Ctrl+0` | All projects |
 | `Ctrl+D` | Doing now |
+| `Ctrl+P` | Overview |
+| `Ctrl+B` | Open or close the backlog |
 | `Ctrl+N` | New task in the current project |
 | Arrow keys | Move between cards |
 | `Ctrl` + arrow keys | Move the card, or the project in the sidebar |
 | `Enter`, `Delete` | Edit or delete the card |
+| `Ctrl+V` | Add a copied image to the card |
 | `Ctrl+Z` | Undo a delete or archive |
 | `Ctrl+,` | Settings |
 
@@ -63,7 +73,8 @@ Locus keeps its own copy of the picture, so you can move or delete the original.
 The built-in compiler supports C# 5, so newer syntax such as `?.` and `$"..."` won't compile.
 
 Tasks are stored in `%APPDATA%\Locus\locus.json`. The previous save is kept as `locus.backup.json`.
-The same folder holds `settings.json` and, if you chose a picture, `background.jpg`.
+The same folder holds `settings.json`, the pasted images in `images` and, if you chose a picture, `background.jpg`.
+Images that no task uses any more are deleted when Locus starts.
 
 ## Design principles
 
@@ -78,10 +89,12 @@ The same folder holds `settings.json` and, if you chose a picture, `background.j
 
 ## Status
 
-- [x] Core: data model, storage, `#project @tag` parser, tests, build script
+- [x] Core: data model, storage, `@project #tag` parser, tests, build script
 - [x] Window shell with light and dark themes
 - [x] Capture: tray icon, `Ctrl+Alt+Space`, input window with suggestions
 - [x] Logo and colours
 - [x] Board: project rows, editing, drag and drop, `Ctrl+K`, search, undo
 - [x] Polish: flat look, animation, settings, start with Windows
 - [x] Color themes and custom backgrounds
+- [x] Backlog, priorities, checklists and pasted images
+- [x] Overview, pinned projects, project notes and links

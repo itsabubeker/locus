@@ -23,6 +23,8 @@ namespace Locus.Core
         /// <summary>How much of the picture shows, from 0 to 100. Null means the default.</summary>
         [DataMember(Name = "pictureVisibility", Order = 5, EmitDefaultValue = false)] public int? PictureVisibility { get; set; }
 
+        [DataMember(Name = "backlogOpen", Order = 6, EmitDefaultValue = false)] public bool BacklogOpen { get; set; }
+
         /// <summary>Settings are easy to choose again, so a damaged file just means the defaults.</summary>
         public static Settings Load(string folder)
         {

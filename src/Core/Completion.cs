@@ -24,7 +24,7 @@ namespace Locus.Core
             var project = workspace.FindProject(typed);
             return new Suggestion
             {
-                Symbol = "#",
+                Symbol = "@",
                 Name = project == null ? typed : project.Name,
                 Color = project == null ? workspace.NextColor : project.Color,
                 Detail = project == null ? "New project" : null,
@@ -35,11 +35,17 @@ namespace Locus.Core
 
         public static Suggestion ForTag(string tag)
         {
-            return new Suggestion { Symbol = "@", Name = tag, Color = Workspace.TagColor(tag), Insert = tag };
+            return new Suggestion { Symbol = "#", Name = tag, Color = Workspace.TagColor(tag), Insert = tag };
+        }
+
+        public static Suggestion ForPriority(Priority priority)
+        {
+            var isUrgent = priority == Priority.Urgent;
+            return new Suggestion { Symbol = isUrgent ? "!!" : "!", Name = isUrgent ? "Urgent" : "High priority", Color = isUrgent ? "#EB5757" : "#F2A33B" };
         }
     }
 
-    /// <summary>Suggestions for the "#project" or "@tag" that the cursor is in.</summary>
+    /// <summary>Suggestions for the "@project" or "#tag" that the cursor is in.</summary>
     public sealed class Completion
     {
         private const int MaxMatches = 5;
@@ -65,10 +71,10 @@ namespace Locus.Core
             var typed = word.Substring(1);
             if (!typed.All(c => char.IsLetterOrDigit(c) || c == '-' || c == '_')) return null;
 
-            // Only the first "#project" counts, so don't offer to complete a second one.
-            if (word[0] == '#' && workspace.Parse(text.Substring(0, start)).Project != null) return null;
+            // Only the first "@project" counts, so don't offer to complete a second one.
+            if (word[0] == '@' && workspace.Parse(text.Substring(0, start)).Project != null) return null;
 
-            var items = word[0] == '#' ? Projects(workspace, word, typed) : Tags(workspace, word, typed);
+            var items = word[0] == '@' ? Projects(workspace, word, typed) : Tags(workspace, word, typed);
             return items.Count == 0 ? null : new Completion { text = text, start = start, end = end, Items = items };
         }
 
@@ -86,7 +92,7 @@ namespace Locus.Core
             var items = workspace.SuggestProjects(typed)
                 .Select(p => new Suggestion
                 {
-                    Symbol = "#",
+                    Symbol = "@",
                     Name = p.Name,
                     Color = p.Color,
                     Insert = CaptureParser.Slug(p.Name),

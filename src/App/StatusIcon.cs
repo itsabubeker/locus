@@ -7,7 +7,7 @@ using Locus.Core;
 
 namespace Locus.App
 {
-    /// <summary>A ring that fills up: empty for To do, half for Doing, checked for Done.</summary>
+    /// <summary>A ring that fills up: dashed for Backlog, empty for To do, half for Doing, checked for Done.</summary>
     sealed class StatusIcon : FrameworkElement
     {
         private static readonly DependencyProperty BrushProperty = DependencyProperty.Register("Brush", typeof(Brush),
@@ -32,7 +32,7 @@ namespace Locus.App
             Width = Height = 16;
             VerticalAlignment = VerticalAlignment.Top;
             if (brush != null) SetValue(BrushProperty, brush);
-            else SetResourceReference(BrushProperty, status == Status.Todo ? "TextMuted" : status == Status.Doing ? "Doing" : "AccentFill");
+            else SetResourceReference(BrushProperty, status == Status.Doing ? "Doing" : status == Status.Done ? "AccentFill" : "TextMuted");
             SetResourceReference(CheckBrushProperty, "OnAccent");
         }
 
@@ -79,7 +79,11 @@ namespace Locus.App
                 DrawCheck(context, (Brush)GetValue(CheckBrushProperty));
                 return;
             }
-            context.DrawEllipse(null, new Pen(brush, 1.5), center, 6.5, 6.5);
+            var ring = new Pen(brush, 1.5);
+            // Eight dashes. The lengths are in line widths, and the ring is about 27.2 of those long.
+            if (status == Status.Backlog && !showCheck) ring.DashStyle = new DashStyle(new[] { 1.8, 1.6 }, 0);
+            if (status == Status.Backlog) ring.DashCap = PenLineCap.Flat;
+            context.DrawEllipse(null, ring, center, 6.5, 6.5);
             if (showCheck && status != Status.Done) DrawCheck(context, brush);
             else if (status == Status.Doing)
                 context.DrawGeometry(brush, null, Geometry.Parse("M8,4.2 A3.8,3.8 0 0 1 8,11.8 Z"));

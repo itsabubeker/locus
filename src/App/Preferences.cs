@@ -103,6 +103,13 @@ namespace Locus.App
             get { return Background == PictureBackground && HasPicture ? File.GetLastWriteTimeUtc(PicturePath).Ticks.ToString() : ""; }
         }
 
+        /// <summary>Whether the backlog is a full column, or just a narrow strip.</summary>
+        public bool BacklogOpen
+        {
+            get { return settings.BacklogOpen; }
+            set { settings.BacklogOpen = value; }
+        }
+
         public void Save() { settings.Save(folder); }
 
         private string PicturePath { get { return Path.Combine(folder, "background.jpg"); } }

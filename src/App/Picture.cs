@@ -45,7 +45,8 @@ namespace Locus.App
         }
 
         /// <summary>Returns null when the file is missing or damaged. The board just has no picture then.</summary>
-        public static BitmapSource Load(string path)
+        /// <param name="height">Decodes a smaller version to save memory. 0 keeps the full size.</param>
+        public static BitmapSource Load(string path, int height = 0)
         {
             try
             {
@@ -55,6 +56,7 @@ namespace Locus.App
                     image.BeginInit();
                     image.CacheOption = BitmapCacheOption.OnLoad;
                     image.StreamSource = stream;
+                    image.DecodePixelHeight = height;
                     image.EndInit();
                     image.Freeze();
                     return image;

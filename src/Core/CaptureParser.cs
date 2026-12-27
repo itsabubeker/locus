@@ -9,20 +9,22 @@ namespace Locus.Core
     {
         public string Title { get; set; }
 
-        /// <summary>The text after '#', or null.</summary>
+        /// <summary>The text after '@', or null.</summary>
         public string Project { get; set; }
 
         public List<string> Tags { get; set; }
+
+        public Priority Priority { get; set; }
     }
 
     /// <summary>
-    /// Reads "Fix login bug #locus @urgent". A marker counts only at the start of a word, so
-    /// "C#" and "me@mail.com" stay in the title. So does any second "#project", and a number such
-    /// as "#42" unless a project has that name.
+    /// Reads "Fix login bug @locus #urgent". A marker counts only at the start of a word, so
+    /// "C#" and "me@mail.com" stay in the title. So does any second "@project", and a number such
+    /// as "#42" unless a tag (or, after '@', a project) has that name. A "!" or "!!" on its own sets the priority.
     /// </summary>
     public static class CaptureParser
     {
-        public static Capture Parse(string text, Func<string, bool> isProject = null)
+        public static Capture Parse(string text, Func<string, bool> isProject = null, Func<string, bool> isTag = null)
         {
             var result = new Capture { Tags = new List<string>() };
             var title = new List<string>();
@@ -30,11 +32,12 @@ namespace Locus.Core
             foreach (var word in (text ?? "").Split((char[])null, StringSplitOptions.RemoveEmptyEntries))
             {
                 var name = MarkerName(word);
-                if (name != null && word[0] == '#' && result.Project == null
-                    && (!name.All(char.IsDigit) || (isProject != null && isProject(name))))
+                if (name != null && word[0] == '@' && result.Project == null && IsName(name, isProject))
                     result.Project = name;
-                else if (name != null && word[0] == '@')
+                else if (name != null && word[0] == '#' && IsName(name, isTag))
                     AddTag(result.Tags, name);
+                else if (word == "!" || word == "!!")
+                    result.Priority = word == "!" ? Priority.High : Priority.Urgent;
                 else
                     title.Add(word);
             }
@@ -43,7 +46,7 @@ namespace Locus.Core
             return result;
         }
 
-        /// <summary>"Client A" becomes "client-a", which is how a project is typed after '#'.</summary>
+        /// <summary>"Client A" becomes "client-a", which is how a project is typed after '@'.</summary>
         public static string Slug(string name)
         {
             var slug = new StringBuilder();
@@ -59,6 +62,11 @@ namespace Locus.Core
         {
             tag = tag.ToLowerInvariant();
             if (!tags.Contains(tag)) tags.Add(tag);
+        }
+
+        private static bool IsName(string name, Func<string, bool> exists)
+        {
+            return !name.All(char.IsDigit) || (exists != null && exists(name));
         }
 
         private static string MarkerName(string word)

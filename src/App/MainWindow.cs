@@ -12,7 +12,7 @@ namespace Locus.App
     /// <summary>The main window: sidebar, heading, shortcuts and undo around the <see cref="Board"/>.</summary>
     sealed class MainWindow
     {
-        private enum View { AllProjects, DoingNow, OneProject }
+        private enum View { AllProjects, DoingNow, Overview, OneProject }
 
         private readonly Workspace workspace;
         private readonly Window window;
@@ -20,6 +20,8 @@ namespace Locus.App
         private readonly TaskEditor editor;
         private readonly JumpBox jumpBox;
         private readonly SettingsPanel settings;
+        private readonly ProjectPanel projectPanel;
+        private readonly Overview overview;
         private readonly Preferences preferences;
         private readonly StackPanel sidebar;
         private readonly Canvas dragLayer;
@@ -41,12 +43,12 @@ namespace Locus.App
         private Project dropBefore;
         private string pictureVersion = "";
 
-        public static Window Create(Workspace workspace, Preferences preferences)
+        public static Window Create(Workspace workspace, Preferences preferences, ImageStore images)
         {
-            return new MainWindow(workspace, preferences).window;
+            return new MainWindow(workspace, preferences, images).window;
         }
 
-        internal MainWindow(Workspace workspace, Preferences preferences)
+        internal MainWindow(Workspace workspace, Preferences preferences, ImageStore images)
         {
             this.preferences = preferences;
             this.workspace = workspace;
@@ -56,7 +58,7 @@ namespace Locus.App
             dropLine.SetResourceReference(Border.BackgroundProperty, "Accent");
             AddCaptionButtons();
 
-            board = new Board(workspace, Find<Panel>("Columns"), dragLayer)
+            board = new Board(workspace, Find<Grid>("Columns"), dragLayer, images)
             {
                 OpenTask = OpenTask,
                 DeleteTask = DeleteTask,
@@ -64,9 +66,17 @@ namespace Locus.App
                 NewTask = NewTask,
                 ProjectMenu = ProjectMenu,
                 SidebarProjectAt = SidebarProjectAt,
+                IsBacklogOpen = preferences.BacklogOpen,
+                ToggleBacklog = ToggleBacklog,
                 Redraw = Refresh
             };
-            editor = new TaskEditor(workspace, window, CloseOverlay, DeleteTask);
+            editor = new TaskEditor(workspace, images, window, CloseOverlay, DeleteTask);
+            projectPanel = new ProjectPanel(workspace, window, CloseOverlay);
+            overview = new Overview(workspace, Find<Panel>("OverviewRows"), Find<Border>("OverviewHeading"))
+            {
+                OpenProject = p => Show(View.OneProject, p),
+                ProjectMenu = ProjectMenu
+            };
             jumpBox = new JumpBox(workspace, window, CloseOverlay)
             {
                 OpenProject = p => Show(View.OneProject, p),
@@ -98,6 +108,7 @@ namespace Locus.App
                 preferences.Changed -= showPreferences;
                 toastTimer.Stop();
                 editor.Commit();
+                projectPanel.Commit();
             };
             ShowPicture();
             Refresh();
@@ -128,6 +139,17 @@ namespace Locus.App
 
         private void ShowBoard()
         {
+            Find<UIElement>("Overview").Visibility = Ui.ShowIf(view == View.Overview);
+            if (view == View.Overview)
+            {
+                overview.Show();
+                Find<UIElement>("Overview").Visibility = Ui.ShowIf(!overview.IsEmpty);
+                Find<UIElement>("Columns").Visibility = Visibility.Collapsed;
+                Find<TextBlock>("Subtitle").Text = Plural(workspace.ActiveProjects.Count(), "project");
+                ShowEmptyBoard();
+                return;
+            }
+
             var columns = view == View.DoingNow ? new[] { Status.Doing } : Board.AllColumns;
             var projects = view == View.OneProject ? new[] { project }
                 : workspace.ActiveProjects.Concat(new Project[] { null }).ToArray();
@@ -140,7 +162,7 @@ namespace Locus.App
             area.HorizontalAlignment = view == View.DoingNow ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
 
             ShowEmptyBoard();
-            var open = counts.Where(c => c.Key != Status.Done).Sum(c => c.Value);
+            var open = counts.Where(c => c.Key == Status.Todo || c.Key == Status.Doing).Sum(c => c.Value);
             var doing = counts[Status.Doing];
             Find<TextBlock>("Subtitle").Text = view == View.DoingNow ? Plural(doing, "task")
                 : open + " open" + (doing > 0 ? ", " + doing + " in progress" : "");
@@ -148,7 +170,7 @@ namespace Locus.App
 
         private void ShowEmptyBoard()
         {
-            Find<UIElement>("EmptyBoard").Visibility = Ui.ShowIf(board.IsEmpty);
+            Find<UIElement>("EmptyBoard").Visibility = Ui.ShowIf(view == View.Overview ? overview.IsEmpty : board.IsEmpty);
             Find<TextBlock>("EmptyTitle").Text = tag != null ? "No tasks here" : view == View.DoingNow ? "Nothing in progress" : "Ready when you are";
             Find<TextBlock>("EmptyText").Text = tag != null ? "Nothing on this board is tagged " + tag + "."
                 : view == View.DoingNow ? "Drag a card to Doing when you start on it."
@@ -171,14 +193,18 @@ namespace Locus.App
         {
             var heading = Find<StackPanel>("Heading");
             heading.Children.Clear();
+            Find<Panel>("HeadingLinks").Children.Clear();
             if (view == View.OneProject)
             {
                 var dot = Ui.Dot(project, 12);
                 dot.Margin = new Thickness(0, 0, 10, 0);
                 heading.Children.Add(dot);
             }
-            heading.Children.Add(Ui.Text(
-                view == View.OneProject ? Ui.NameOf(project) : view == View.DoingNow ? "Doing now" : "All projects", "Heading"));
+            var title = Ui.Text(view == View.OneProject ? Ui.NameOf(project) : view == View.DoingNow ? "Doing now"
+                : view == View.Overview ? "Overview" : "All projects", "Heading");
+            title.TextTrimming = TextTrimming.CharacterEllipsis;
+            title.MaxWidth = 300;
+            heading.Children.Add(title);
 
             if (tag != null)
             {
@@ -201,6 +227,18 @@ namespace Locus.App
             var more = Ui.Button(Ui.Icon("More"), "Icon", "More for " + project.Name, () => menu.IsOpen = true);
             more.ContextMenu = menu;
             heading.Children.Add(more);
+
+            var details = Ui.Button(Ui.Icon("Note"), "Icon", "Notes and links of " + project.Name, () => OpenProjectPanel(project));
+            details.ToolTip = project.Notes == null ? "Notes and links" : project.Notes;
+            heading.Children.Add(details);
+            foreach (var link in project.Links ?? new List<string>())
+            {
+                var button = Ui.LinkButton(link);
+                button.MaxWidth = 190;
+                button.Margin = new Thickness(4, 0, 0, 0);
+                button.Focusable = false; // It may be out of sight. The panel has the same links for the keyboard.
+                Find<Panel>("HeadingLinks").Children.Add(button);
+            }
         }
 
         // ---- Sidebar ----
@@ -217,8 +255,13 @@ namespace Locus.App
             var doing = active.Concat(new Project[] { null }).Sum(p => workspace.Column(p, Status.Doing).Count);
             AddRow("All projects", Ui.Symbol("Grid"), "", view == View.AllProjects, View.AllProjects, () => Show(View.AllProjects)).ToolTip = "Ctrl+0";
             AddRow("Doing now", Ui.Symbol("Bolt"), CountText(doing), view == View.DoingNow, View.DoingNow, () => Show(View.DoingNow)).ToolTip = "Ctrl+D";
+            AddRow("Overview", Ui.Symbol("List"), "", view == View.Overview, View.Overview, () => Show(View.Overview)).ToolTip = "Ctrl+P";
 
-            var title = new DockPanel { Margin = new Thickness(8, 18, 3, 3) };
+            var pinned = active.TakeWhile(p => p.Pinned).Count();
+            if (pinned > 0) sidebar.Children.Add(new Border { Padding = new Thickness(8, 16, 0, 6), Child = Ui.Text("Pinned", "SmallMuted") });
+            for (var i = 0; i < pinned; i++) AddProjectOrInput(active[i], i);
+
+            var title = new DockPanel { Margin = new Thickness(8, pinned > 0 ? 8 : 14, 3, 2) };
             var add = Ui.Button(Ui.Icon("Plus"), "Icon", "New project", () => StartNaming(null));
             add.ToolTip = "New project";
             DockPanel.SetDock(add, Dock.Right);
@@ -226,12 +269,7 @@ namespace Locus.App
             title.Children.Add(Ui.Text("Projects", "SmallMuted"));
             sidebar.Children.Add(title);
 
-            for (var i = 0; i < active.Count; i++)
-            {
-                var item = active[i];
-                if (isNaming && naming == item) AddNameInput();
-                else AddProjectRow(item, i);
-            }
+            for (var i = pinned; i < active.Count; i++) AddProjectOrInput(active[i], i);
             if (isNaming && naming == null) AddNameInput();
             else if (active.Count == 0) sidebar.Children.Add(new Border { Padding = new Thickness(9, 2, 0, 0), Child = Ui.Text("None yet", "Muted") });
 
@@ -244,7 +282,7 @@ namespace Locus.App
             if (tag != null && !tags.Contains(tag)) tags.Add(tag);
             if (tags.Count > 0)
             {
-                sidebar.Children.Add(new Border { Padding = new Thickness(8, 20, 0, 8), Child = Ui.Text("Tags", "SmallMuted") });
+                sidebar.Children.Add(new Border { Padding = new Thickness(8, 16, 0, 7), Child = Ui.Text("Tags", "SmallMuted") });
                 var pills = new WrapPanel { Margin = new Thickness(6, 0, 0, 0) };
                 foreach (var name in tags) pills.Children.Add(TagRow(name));
                 sidebar.Children.Add(pills);
@@ -262,10 +300,15 @@ namespace Locus.App
         {
             var pill = new Tile
             {
-                Content = Ui.TagLabel(name), DataContext = "@" + name,
+                Content = Ui.TagLabel(name), DataContext = "#" + name,
                 Background = Ui.TagFill(name, tag == name), BorderBrush = Ui.TagLine(name, tag == name)
             }.Styled("TagTile").Named(name);
-            pill.Click += () => { tag = tag == name ? null : name; Refresh(); };
+            pill.Click += () =>
+            {
+                if (view == View.Overview) view = View.AllProjects; // The overview has no cards to filter.
+                tag = tag == name ? null : name;
+                Refresh();
+            };
             rows.Add(pill);
             return pill;
         }
@@ -275,6 +318,12 @@ namespace Locus.App
             var dot = Ui.Dot(item);
             dot.Margin = new Thickness(3, 0, 11, 0); // As wide as the symbols above.
             return dot;
+        }
+
+        private void AddProjectOrInput(Project item, int index)
+        {
+            if (isNaming && naming == item) AddNameInput();
+            else AddProjectRow(item, index);
         }
 
         private void AddProjectRow(Project item, int index)
@@ -300,7 +349,7 @@ namespace Locus.App
 
         private Tile AddRow(string text, FrameworkElement symbol, string count, bool isSelected, object item, Action click)
         {
-            var content = new DockPanel { Height = 28 };
+            var content = new DockPanel { Height = 26 };
             if (symbol != null) content.Children.Add(symbol);
             var number = Ui.Text(count, "SmallMuted");
             number.Margin = new Thickness(8, 0, 0, 0);
@@ -371,11 +420,13 @@ namespace Locus.App
         private ContextMenu ProjectMenu(Project item)
         {
             var menu = new ContextMenu();
-            menu.AddItem("Add task", () => { if (view == View.DoingNow) Show(View.OneProject, item); board.Compose(item, Status.Todo); });
+            menu.AddItem("Notes and links", () => OpenProjectPanel(item));
+            menu.AddItem("Add task", () => { if (view == View.DoingNow || view == View.Overview) Show(View.OneProject, item); board.Compose(item, Status.Todo); });
             if (item.Archived)
                 menu.AddItem("Restore", () => workspace.SetArchived(item, false));
             else
             {
+                menu.AddItem(item.Pinned ? "Unpin" : "Pin to top", () => workspace.SetPinned(item, !item.Pinned));
                 menu.AddItem("Rename", () => StartNaming(item));
                 menu.AddItem("Archive", () => Archive(item));
             }
@@ -445,7 +496,20 @@ namespace Locus.App
 
         // ---- Tasks and undo ----
 
-        private void NewTask(Status status) { board.ComposeHere(view == View.OneProject ? project : null, status); }
+        private void NewTask(Status status)
+        {
+            if (view == View.Overview) Show(View.AllProjects);
+            board.ComposeHere(view == View.OneProject ? project : null, status);
+        }
+
+        private void ToggleBacklog()
+        {
+            if (view == View.DoingNow || view == View.Overview) return; // It isn't on screen there.
+            preferences.BacklogOpen = board.IsBacklogOpen = !board.IsBacklogOpen;
+            Refresh();
+            try { preferences.Save(); }
+            catch (Exception e) { if (!Program.IsFileProblem(e)) throw; } // Not worth a message: only the next start opens it differently.
+        }
 
         private void DeleteTask(TaskItem task)
         {
@@ -486,7 +550,7 @@ namespace Locus.App
             CloseOverlay();
             Find<UIElement>("Overlay").Visibility = Visibility.Visible;
             Find<UIElement>("Scrim").Opacity = panel == "SettingsPanel" ? 0 : 1; // The board previews the settings.
-            foreach (var name in new[] { "EditorPanel", "JumpPanel", "SettingsPanel" })
+            foreach (var name in new[] { "EditorPanel", "JumpPanel", "SettingsPanel", "ProjectPanel" })
                 Find<UIElement>(name).Visibility = Ui.ShowIf(name == panel);
             Find<UIElement>(panel).Appear();
         }
@@ -495,6 +559,7 @@ namespace Locus.App
         {
             if (!IsOverlayOpen) return;
             Find<UIElement>("Overlay").Visibility = Visibility.Collapsed;
+            projectPanel.Commit();
             var task = editor.Commit();
             if (task != null) board.Focus(task);
         }
@@ -503,6 +568,12 @@ namespace Locus.App
         {
             OpenOverlay("EditorPanel");
             editor.Open(task);
+        }
+
+        private void OpenProjectPanel(Project item)
+        {
+            OpenOverlay("ProjectPanel");
+            projectPanel.Open(item);
         }
 
         private void OpenJumpBox()
@@ -549,6 +620,8 @@ namespace Locus.App
             if (key == Key.Z && undo != null && !(Keyboard.FocusedElement is TextBox)) Undo();
             else if (key == Key.N) NewTask(Status.Todo);
             else if (key == Key.D) Show(View.DoingNow);
+            else if (key == Key.P) Show(View.Overview);
+            else if (key == Key.B) ToggleBacklog();
             else if (key == Key.D0 || key == Key.NumPad0) Show(View.AllProjects);
             else
             {

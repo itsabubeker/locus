@@ -64,6 +64,25 @@ namespace Locus.Core
 
         public void Save(Document document) { JsonFile.Write(path, document, backup); }
 
+        public static string ImageFolder(string dataFolder) { return Path.Combine(dataFolder, "images"); }
+
+        /// <summary>
+        /// Deletes pasted images that no task uses any more. Every data file in the folder counts, so a backup or a damaged
+        /// file that still names an image keeps it.
+        /// </summary>
+        public void DeleteUnusedImages()
+        {
+            var images = ImageFolder(folder);
+            if (!File.Exists(path) || !Directory.Exists(images)) return;
+            var texts = Directory.GetFiles(folder, "locus*.json").Select(File.ReadAllText).ToList();
+            foreach (var file in Directory.GetFiles(images))
+            {
+                Guid ignored;
+                if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out ignored)) continue; // Not made by Locus.
+                if (!texts.Any(t => t.Contains(Path.GetFileName(file)))) File.Delete(file);
+            }
+        }
+
         /// <summary>Returns null when the content is damaged. Access errors are thrown, not hidden.</summary>
         private static Document TryRead(string file)
         {
@@ -78,6 +97,7 @@ namespace Locus.Core
         /// <summary>Fills gaps that a hand-edited file can have, so the rest of the app can trust the data.</summary>
         private static void Repair(Document document)
         {
+            document.Version = Document.CurrentVersion;
             document.Projects = (document.Projects ?? new List<Project>()).Where(p => p != null).ToList();
             document.Tasks = (document.Tasks ?? new List<TaskItem>()).Where(t => t != null).ToList();
 
@@ -87,15 +107,24 @@ namespace Locus.Core
                 if (project.Id == null || !ids.Add(project.Id)) ids.Add(project.Id = Workspace.NewId());
                 project.Name = project.Name ?? "Untitled";
                 project.Color = project.Color ?? new Workspace(document).NextColor;
+                project.Links = Filled(project.Links, l => !string.IsNullOrWhiteSpace(l));
             }
             foreach (var task in document.Tasks)
             {
                 task.Id = task.Id ?? Workspace.NewId();
                 task.Title = task.Title ?? "Untitled";
                 task.Tags = task.Tags ?? new List<string>();
+                task.Steps = Filled(task.Steps, s => s != null && !string.IsNullOrWhiteSpace(s.Text));
+                // A plain file name, so that a strange file can't point outside the images folder.
+                task.Images = Filled(task.Images, i => !string.IsNullOrWhiteSpace(i) && i.IndexOfAny(Path.GetInvalidFileNameChars()) < 0);
                 if (task.ProjectId != null && !ids.Contains(task.ProjectId)) task.ProjectId = null;
                 if (task.Status == Status.Done && task.CompletedAt == null) task.CompletedAt = task.CreatedAt;
             }
+        }
+
+        private static List<T> Filled<T>(List<T> list, Func<T, bool> isGood)
+        {
+            return Workspace.NullIfEmpty((list ?? new List<T>()).Where(isGood));
         }
     }
 }
