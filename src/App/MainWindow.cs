@@ -77,9 +77,11 @@ namespace Locus.App
             };
             editor = new TaskEditor(workspace, images, window, CloseOverlay, DeleteTask);
             projectPanel = new ProjectPanel(workspace, window, CloseOverlay);
-            overview = new Overview(workspace, Find<Panel>("OverviewRows"), Find<Border>("OverviewHeading"))
+            overview = new Overview(workspace, tracker, window)
             {
                 OpenProject = p => Show(View.OneProject, p),
+                OpenTask = OpenTask,
+                OpenHistory = () => Show(View.History),
                 ProjectMenu = ProjectMenu
             };
             history = new History(tracker, window) { OpenEntry = OpenEntry, DeleteEntry = DeleteEntry };
@@ -138,6 +140,7 @@ namespace Locus.App
             if (view == View.History) history.ShowLatest();
             Refresh();
             if (view == View.History) Find<UIElement>("History").Appear();
+            else if (view == View.Overview) Find<UIElement>("Overview").Appear();
             else board.Appear();
         }
 
@@ -218,6 +221,7 @@ namespace Locus.App
         {
             clock.Text = tracker.IsRunning ? TimeText.Clock(tracker.Log.Elapsed) : "";
             entryEditor.Tick();
+            if (view == View.Overview) overview.Tick();
             if (view != View.History) return;
             history.Tick();
             ShowToday();
@@ -312,7 +316,7 @@ namespace Locus.App
             var doing = active.Concat(new Project[] { null }).Sum(p => workspace.Column(p, Status.Doing).Count);
             AddRow("All projects", Ui.Symbol("Grid"), "", view == View.AllProjects, View.AllProjects, () => Show(View.AllProjects)).ToolTip = "Ctrl+0";
             AddRow("Doing now", Ui.Symbol("Bolt"), CountText(doing), view == View.DoingNow, View.DoingNow, () => Show(View.DoingNow)).ToolTip = "Ctrl+D";
-            AddRow("Overview", Ui.Symbol("List"), "", view == View.Overview, View.Overview, () => Show(View.Overview)).ToolTip = "Ctrl+P";
+            AddRow("Overview", Ui.Symbol("Chart"), "", view == View.Overview, View.Overview, () => Show(View.Overview)).ToolTip = "Ctrl+P";
             clock = Ui.Text(tracker.IsRunning ? TimeText.Clock(tracker.Log.Elapsed) : "", "SmallMuted");
             clock.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
             System.Windows.Documents.Typography.SetNumeralAlignment(clock, FontNumeralAlignment.Tabular);

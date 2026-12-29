@@ -22,6 +22,13 @@ namespace Locus.Core
                 : time.TotalMinutes >= 1 ? time.Minutes + "m" : time.Seconds > 0 ? time.Seconds + "s" : "0m";
         }
 
+        /// <summary>For how long something took: "5h 30m", and in whole days from one day on.</summary>
+        public static string Rough(TimeSpan time)
+        {
+            var days = (int)Math.Round(time.TotalDays);
+            return time.TotalDays < 1 ? Short(time) : days == 1 ? "1 day" : days + " days";
+        }
+
         /// <summary>Reads "9", "9:30", "930", "9.30", "9:30 PM" and times as Windows writes them. Returns null for anything else.</summary>
         public static TimeSpan? ParseTime(string text)
         {

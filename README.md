@@ -33,7 +33,13 @@ The board has a column for To do, Doing and Done. Next to them is the backlog, f
 Drag a card to another column to change its status; it keeps its project. To change the project, drop the card on a project's name, in a column or in the sidebar. Click a card to edit it, or use its `…` button or a right-click for more options.
 A task can also have a checklist, a priority and images. Click the card to edit them. Paste images with `Ctrl+V`, there or on a selected card.
 
-The Overview has one row per project. A date in yellow means that the project has open tasks, but nothing changed for two weeks.
+The Overview shows where your time and work went in the last 7 days, 30 days or 12 weeks:
+
+- The time you tracked and the tasks you finished, compared with as many days before. Next to them are the open tasks, and how long a task typically takes from adding it to finishing it.
+- A chart of the time, and one of the tasks you added and finished. Point at a bar for the details.
+- One row per project, with its time and finished tasks in these days and its tasks on the board now. A date in yellow means that the project has open tasks, but nothing changed for two weeks.
+- The tasks that took the most time. Click one to open it.
+
 Each project can have notes and links to its website, repository or folder. The links are in the header of the project. Locus asks before it opens a link to a program.
 
 Drag projects in the sidebar to change their order. Pinned projects stay on top. Done shows the last 7 days; search finds everything.
@@ -127,3 +133,4 @@ To go back to a backup, quit Locus and replace `locus.db` with the copy.
 - [x] Overview, pinned projects, project notes and links
 - [x] Tasks in an SQLite database, with daily backups
 - [x] Time tracking, with a timer in the taskbar and a history
+- [x] Statistics about time and tasks in the Overview

@@ -156,8 +156,8 @@ A first version was built on JSON files and then set aside. These findings still
 
 ## Later
 
-- Totals per calendar week, month and task
-- Hours in the Overview and on cards
+- Totals per calendar week and month
+- Hours on cards
 - Filters in History
 - Export of tasks and time to JSON or CSV
 

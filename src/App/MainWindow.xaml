@@ -65,10 +65,31 @@
 
             <Border x:Name="Overview" Grid.Row="1" Style="{DynamicResource ShelfPanel}" Margin="0,8,0,0" Visibility="Collapsed">
                 <DockPanel>
-                    <Border x:Name="OverviewHeading" DockPanel.Dock="Top" Style="{DynamicResource ShelfHeadPanel}" Padding="19,9,18,9"/>
+                    <Border DockPanel.Dock="Top" Style="{DynamicResource ShelfHeadPanel}" Padding="10,7,20,7">
+                        <DockPanel>
+                            <TextBlock x:Name="OverviewDates" DockPanel.Dock="Right" Style="{DynamicResource SmallMuted}" VerticalAlignment="Center"/>
+                            <StackPanel x:Name="OverviewPeriods" Orientation="Horizontal"/>
+                        </DockPanel>
+                    </Border>
                     <Border Style="{DynamicResource ShelfBodyPanel}">
                         <ScrollViewer VerticalScrollBarVisibility="Visible" Focusable="False">
-                            <StackPanel x:Name="OverviewRows" Background="{DynamicResource ShelfFill}" RenderOptions.ClearTypeHint="Enabled" Margin="8,8,0,8"/>
+                            <StackPanel Background="{DynamicResource ShelfFill}" RenderOptions.ClearTypeHint="Enabled" Margin="10,10,2,2">
+                                <!-- Each card has half a gap at both sides, so this lines the outer ones up with the lists below. -->
+                                <UniformGrid x:Name="OverviewNumbers" Rows="1" Margin="-4,0,-4,8"/>
+                                <UniformGrid x:Name="OverviewCharts" Rows="1" Margin="-4,0,-4,8"/>
+                                <Border Style="{DynamicResource HistoryCard}" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <Border x:Name="OverviewHeading" Padding="11,5,10,6"/>
+                                        <StackPanel x:Name="OverviewRows"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="OverviewTopicCard" Style="{DynamicResource HistoryCard}" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <TextBlock Text="Most time went to" Style="{DynamicResource Title}" Margin="10,6,10,6"/>
+                                        <StackPanel x:Name="OverviewTopics"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
                         </ScrollViewer>
                     </Border>
                 </DockPanel>
