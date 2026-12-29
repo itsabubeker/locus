@@ -4,11 +4,16 @@
 
 A small, native Windows kanban board for people who run many projects at once.
 
+## Install
+
+Run `LocusSetup.exe`. It installs Locus in Program Files for all users and adds it to the Start menu. To update, run a newer one.
+To uninstall, use **Apps & features** in the Windows settings. Your tasks stay in `%APPDATA%\Locus`.
+
 ## Build
 
 Nothing to install. Windows 10 and 11 include the compiler and the .NET Framework.
 
-    .\build.cmd          # run the tests and build build\Locus.exe
+    .\build.cmd          # run the tests, and build build\Locus.exe and build\LocusSetup.exe
     .\build.cmd -Run     # the same, then open the app
 
 For development, `Locus.exe` accepts `--data FOLDER` to use separate data and `--theme light` or `--theme dark`.
@@ -67,6 +72,7 @@ Locus keeps its own copy of the picture, so you can move or delete the original.
 |---|---|
 | `src/Core` | Data model, capture parser, board rules and storage. No UI code. |
 | `src/App` | WPF app. The build embeds the XAML files in the exe. |
+| `src/Setup` | The setup program. It contains `Locus.exe` and is also the uninstaller. |
 | `assets` | Logo, and the icon made from it by `make-icon.ps1`. |
 | `tests` | Console test program. Each public static method is a test. |
 

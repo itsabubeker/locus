@@ -12,7 +12,7 @@ function Invoke-Compiler([string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
-Invoke-Compiler @('/target:exe', "/out:$out\Locus.Tests.exe", "$PSScriptRoot\src\Core\*.cs", "$PSScriptRoot\tests\*.cs")
+Invoke-Compiler @('/target:exe', "/out:$out\Locus.Tests.exe", "$PSScriptRoot\src\Core\*.cs", "$PSScriptRoot\src\Setup\Installer.cs", "$PSScriptRoot\tests\*.cs")
 & "$out\Locus.Tests.exe"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -22,5 +22,9 @@ Invoke-Compiler (@('/target:winexe', "/out:$out\Locus.exe", "/win32manifest:$PSS
     '/r:PresentationFramework.dll', '/r:PresentationCore.dll', '/r:WindowsBase.dll', '/r:System.Xaml.dll') +
     $xaml + @("$PSScriptRoot\src\Core\*.cs", "$PSScriptRoot\src\App\*.cs"))
 
-Write-Host ("Built build\Locus.exe ({0:N0} KB)" -f ((Get-Item "$out\Locus.exe").Length / 1KB))
+Invoke-Compiler @('/target:winexe', "/out:$out\LocusSetup.exe", "/win32manifest:$PSScriptRoot\src\Setup\setup.manifest",
+    "/win32icon:$PSScriptRoot\assets\locus.ico", "/resource:$out\Locus.exe,Locus.exe",
+    '/r:PresentationFramework.dll', '/r:PresentationCore.dll', '/r:WindowsBase.dll', '/r:System.Xaml.dll', "$PSScriptRoot\src\Setup\*.cs")
+
+foreach ($name in 'Locus.exe', 'LocusSetup.exe') { Write-Host ("Built build\$name ({0:N0} KB)" -f ((Get-Item "$out\$name").Length / 1KB)) }
 if ($Run) { Start-Process "$out\Locus.exe" }
