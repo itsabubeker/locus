@@ -46,13 +46,21 @@ namespace Locus.Core
                 file.Flush(true);
             }
 
-            // Antivirus and backup tools can hold the file for a moment.
+            Retry(() =>
+            {
+                if (File.Exists(path)) File.Replace(temporary, path, backup, true);
+                else File.Move(temporary, path);
+            });
+        }
+
+        /// <summary>Antivirus and backup tools can hold a file for a moment.</summary>
+        public static void Retry(Action action)
+        {
             for (var attempt = 1; ; attempt++)
             {
                 try
                 {
-                    if (File.Exists(path)) File.Replace(temporary, path, backup, true);
-                    else File.Move(temporary, path);
+                    action();
                     return;
                 }
                 catch (IOException)

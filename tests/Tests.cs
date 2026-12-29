@@ -5,7 +5,7 @@ using System.Reflection;
 using Locus.Core;
 
 /// <summary>Runs every public static method below as a test.</summary>
-static class Tests
+static partial class Tests
 {
     static DateTime now = new DateTime(2026, 1, 10, 9, 0, 0, DateTimeKind.Utc);
 
@@ -399,16 +399,12 @@ static class Tests
         });
     }
 
-    public static void Version_1_file_opens_and_is_saved_as_version_2()
+    public static void Version_1_file_opens()
     {
         InFolder((store, folder) =>
         {
-            var file = Path.Combine(folder, "locus.json");
-            File.WriteAllText(file, "{\"version\":1,\"tasks\":[{\"title\":\"Old\"}]}");
-            var document = store.Load().Document;
-            Equal(Status.Todo, document.Tasks.Single().Status);
-            store.Save(document);
-            Equal(true, File.ReadAllText(file).Contains("\"version\": 2"));
+            File.WriteAllText(Path.Combine(folder, "locus.json"), "{\"version\":1,\"tasks\":[{\"title\":\"Old\"}]}");
+            Equal(Status.Todo, store.Load().Document.Tasks.Single().Status);
         });
     }
 
@@ -542,9 +538,7 @@ static class Tests
             {
                 var w = New();
                 Add(w, "First");
-                store.Save(w.Document);
-                Add(w, "Second");
-                store.Save(w.Document);
+                JsonFile.Write(Path.Combine(folder, "locus.backup.json"), w.Document, null);
                 File.WriteAllText(Path.Combine(folder, "locus.json"), damage);
 
                 var result = store.Load();
@@ -644,7 +638,7 @@ static class Tests
     {
         var folder = Path.Combine(Path.GetTempPath(), "locus-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
-        try { test(new Store(folder), folder); }
+        try { using (var store = new Store(folder)) test(store, folder); }
         finally { Directory.Delete(folder, true); }
     }
 

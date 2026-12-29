@@ -72,9 +72,17 @@ Locus keeps its own copy of the picture, so you can move or delete the original.
 
 The built-in compiler supports C# 5, so newer syntax such as `?.` and `$"..."` won't compile.
 
-Tasks are stored in `%APPDATA%\Locus\locus.json`. The previous save is kept as `locus.backup.json`.
-The same folder holds `settings.json`, the pasted images in `images` and, if you chose a picture, `background.jpg`.
-Images that no task uses any more are deleted when Locus starts.
+Everything is in `%APPDATA%\Locus`:
+
+| Name | Contents |
+|---|---|
+| `locus.db` | Projects and tasks, in an SQLite database. Locus uses the SQLite that is part of Windows. |
+| `backups` | A copy of `locus.db` from before the first change of a day. The last 7 are kept. If `locus.db` is damaged, Locus opens the newest good one. |
+| `images` | Pasted images. When Locus starts, it deletes those that no task, backup or old file uses. |
+| `settings.json`, `background.jpg` | Settings, and the background picture if you chose one. |
+| `before-sqlite` | Your tasks as an older version saved them, in JSON. Locus moved them to `locus.db` and doesn't need this folder any more. |
+
+To go back to a backup, quit Locus and replace `locus.db` with the copy.
 
 ## Design principles
 
@@ -98,3 +106,4 @@ Images that no task uses any more are deleted when Locus starts.
 - [x] Color themes and custom backgrounds
 - [x] Backlog, priorities, checklists and pasted images
 - [x] Overview, pinned projects, project notes and links
+- [x] Tasks in an SQLite database, with daily backups

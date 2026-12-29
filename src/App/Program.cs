@@ -67,7 +67,7 @@ namespace Locus.App
             if (loaded.DamagedFile != null)
                 MessageBox.Show(
                     "Your task file was damaged. " + (loaded.FromBackup
-                        ? "Locus opened the last backup instead."
+                        ? "Locus opened the newest good backup instead, so your last changes can be missing."
                         : "There was no usable backup, so Locus started empty.")
                     + "\n\nThe damaged file is here:\n" + loaded.DamagedFile, "Locus");
 
@@ -100,6 +100,7 @@ namespace Locus.App
             };
 
             var capture = new CaptureWindow(workspace, images);
+            using (store)
             using (new Background(openBoard, capture.Toggle, app.Shutdown, preferences))
             {
                 ThreadPool.RegisterWaitForSingleObject(openSignal,

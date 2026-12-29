@@ -2,7 +2,7 @@
 
 Two features, in this order:
 
-1. **Move the data to SQLite.** Nothing changes on screen.
+1. **Move the data to SQLite.** Nothing changes on screen. *Done.*
 2. **Time tracking** that works with or without a task, with entries that can be edited.
 
 SQLite comes first because time entries keep growing, get edited, and need totals by day, project and task. That is slow and complicated with files that are rewritten as a whole.
@@ -15,7 +15,7 @@ This is for Windows 10 only.
 
 - **Use the SQLite in Windows** (`winsqlite3.dll`). Locus stays one exe without packages.
 - **Write for version 3.29,** the one in Windows 10 LTSC 2021. It has upserts, partial indexes, window functions and `VACUUM INTO`. It doesn't have `RETURNING`, `STRICT` tables, `DROP COLUMN` or FTS5.
-- **One file, `locus.db`,** in the same folder as now. Use the default rollback journal with full sync: a save took about 4 ms in a test, against 12 to 20 ms for JSON. Write-ahead logging is faster, but it keeps recent changes in a second file, and copying only `locus.db` would lose them.
+- **One file, `locus.db`,** in the same folder as now. Use a rollback journal with full sync: with 1,000 tasks a save takes about 5 ms, against 24 ms for JSON. The journal is emptied instead of deleted after each save (`TRUNCATE`), which was faster. Write-ahead logging is faster, but it keeps recent changes in a second file, and copying only `locus.db` would lose them.
 - **Projects and tasks stay in memory,** as now. The board, search and undo keep working the same way.
 - **`Store` keeps its `Load` and `Save`.** `Save` compares the document with what it wrote last, and writes only the rows that differ, in one transaction. `Workspace` and its tests don't change. After a failed save, the next one still includes the missed changes.
 - **Time entries are not kept in memory.** The app asks the database for the days it shows.
@@ -34,7 +34,7 @@ This is for Windows 10 only.
 | `time_entries` | Added in part 2. |
 
 - Times are whole numbers: milliseconds since 1970, in UTC. That makes calculating easy.
-- `position` keeps the order of the lists, which is the order on the board.
+- `position` keeps the order of the lists, which is the order on the board. There is space between the numbers, so moving a card writes one row and not every row below it.
 - `PRAGMA user_version` holds the version of the tables. Each upgrade is one numbered step in a transaction. A database from a newer Locus is not opened, as now.
 - Foreign keys are on. SQLite turns them off by default, for every connection.
 
@@ -52,18 +52,18 @@ If anything fails before step 4, the JSON files are untouched and the next start
 
 ### Backups and damage
 
-- Once a day, `VACUUM INTO` writes a copy to `backups`. The last 7 are kept.
+- Before the first save of a day, `VACUUM INTO` writes a copy to `backups`. The last 7 are kept.
 - When the database is damaged, Locus keeps the damaged file, opens the newest good backup and says so, as it does now.
-- Cleaning up unused images must check the database **and** its backups. Today it searches the text of `locus*.json`, so without this change it would delete every image.
+- Cleaning up unused images checks the database, its backups, damaged files and the files in `before-sqlite`.
 
 ### Steps
 
-- [ ] `Database.cs`: open, run, read, transactions, and errors with a clear message
-- [ ] Tables and the upgrade steps
-- [ ] `Store`: load, and save only what changed
-- [ ] Move the existing data
-- [ ] Backups, damaged files and the image clean-up
-- [ ] README: where the data is
+- [x] `Database.cs`: open, run, read, transactions, and errors with a clear message
+- [x] Tables and the upgrade steps, in `DocumentTables.cs`
+- [x] `Store`: load, and save only what changed
+- [x] Move the existing data
+- [x] Backups, damaged files and the image clean-up
+- [x] README: where the data is
 
 ### Done when
 

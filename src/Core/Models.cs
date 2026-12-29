@@ -60,15 +60,15 @@ namespace Locus.Core
         [DataMember(Name = "images", Order = 10, EmitDefaultValue = false)] public List<string> Images { get; set; }
 
         [DataMember(Name = "priority", Order = 8, EmitDefaultValue = false)]
-        private string PriorityText
+        internal string PriorityText
         {
             get { return Priority == Priority.None ? null : Priority.ToString().ToLowerInvariant(); }
             set { Priority = value == "urgent" ? Priority.Urgent : value == "high" ? Priority.High : Priority.None; }
         }
 
-        // The serializer writes enums as numbers; words keep the file readable.
+        // Words keep the data readable, and adding a status can't change the meaning of the others.
         [DataMember(Name = "status", Order = 5)]
-        private string StatusText
+        internal string StatusText
         {
             get { return Status.ToString().ToLowerInvariant(); }
             set
@@ -85,11 +85,11 @@ namespace Locus.Core
         }
     }
 
-    /// <summary>The whole data file. List order is display order, for projects and for tasks.</summary>
+    /// <summary>All projects and tasks. List order is display order, for both.</summary>
     [DataContract]
     public sealed class Document
     {
-        /// <summary>Version 2 added the backlog, priorities, steps, images, pins, notes and links.</summary>
+        /// <summary>The last version of locus.json. The database has a version of its own.</summary>
         public const int CurrentVersion = 2;
 
         [DataMember(Name = "version", Order = 0)] public int Version { get; set; }
