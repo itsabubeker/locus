@@ -136,7 +136,30 @@ namespace Locus.App
             RaiseChanged();
         }
 
-        // ---- Shortcut and start with Windows ----
+        // ---- Timer, shortcut and start with Windows ----
+
+        public bool ShowsTaskbarTimer
+        {
+            get { return !settings.TaskbarTimerHidden; }
+            set
+            {
+                settings.TaskbarTimerHidden = !value;
+                RaiseChanged();
+                Save();
+            }
+        }
+
+        /// <summary>Whether Locus asks what to do with the time when the timer ran but nobody was there.</summary>
+        public bool AsksWhenAway
+        {
+            get { return !settings.AwayQuestionOff; }
+            set
+            {
+                settings.AwayQuestionOff = !value;
+                RaiseChanged();
+                Save();
+            }
+        }
 
         public bool TrySetShortcut(Shortcut shortcut)
         {

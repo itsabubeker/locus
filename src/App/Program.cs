@@ -47,15 +47,18 @@ namespace Locus.App
 
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.Resources.MergedDictionaries.Add((ResourceDictionary)LoadXaml("Styles.xaml"));
+            app.DispatcherUnhandledException += OnUnhandledException;
 
             var store = new Store(folder);
             LoadResult loaded;
             Preferences preferences;
+            TimeLog log;
             try
             {
                 preferences = new Preferences(folder, Option(args, "--theme"));
                 preferences.ApplyTheme();
                 loaded = store.Load();
+                log = new TimeLog(store);
             }
             catch (Exception e)
             {
@@ -76,33 +79,40 @@ namespace Locus.App
             try { store.DeleteUnusedImages(); }
             catch (Exception e) { if (!IsFileProblem(e)) throw; } // Only a clean-up. The next start tries again.
             workspace.Changed += (s, e) => Save(store, workspace);
+            var tracker = new Tracker(log, workspace);
 
             // The board needs the GPU to scroll smoothly. In the tray, going without it saves memory.
             RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
-            Window board = null;
+            MainWindow board = null;
             Action openBoard = () =>
             {
                 if (board == null)
                 {
                     // Closing the board leaves Locus running in the tray.
                     RenderOptions.ProcessRenderMode = RenderMode.Default;
-                    board = MainWindow.Create(workspace, preferences, images);
-                    board.Closed += (s, e) =>
+                    board = new MainWindow(workspace, preferences, images, tracker);
+                    board.Window.Closed += (s, e) =>
                     {
                         board = null;
                         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
                         app.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(FreeMemory));
                     };
-                    board.Show();
+                    board.Window.Show();
                 }
-                if (board.WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(board);
-                board.Activate();
+                if (board.Window.WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(board.Window);
+                board.Window.Activate();
             };
 
             var capture = new CaptureWindow(workspace, images);
             using (store)
-            using (new Background(openBoard, capture.Toggle, app.Shutdown, preferences))
+            using (var background = new Background(openBoard, capture.Toggle, app.Shutdown, preferences, tracker))
+            using (var widget = new TaskbarWidget(tracker, workspace, preferences, background.OpenMenu)
             {
+                OpenHistory = openRunning => { openBoard(); board.ShowHistory(openRunning); }
+            })
+            using (new IdleQuestion(tracker, preferences))
+            {
+                background.TaskbarCreated = widget.Reopen;
                 ThreadPool.RegisterWaitForSingleObject(openSignal,
                     (state, timedOut) => app.Dispatcher.BeginInvoke(openBoard), null, Timeout.Infinite, false);
                 SystemEvents.UserPreferenceChanged += (s, e) =>
@@ -110,8 +120,23 @@ namespace Locus.App
                     if (e.Category == UserPreferenceCategory.General) app.Dispatcher.BeginInvoke(new Action(preferences.ApplyTheme));
                 };
                 if (!args.Contains(Preferences.TrayOption)) openBoard();
-                return app.Run();
+                var result = app.Run();
+                tracker.Quit();
+                return result;
             }
+        }
+
+        private static bool isShowingProblem;
+
+        /// <summary>The time is read from the database whenever it is shown. When another program keeps it busy, Locus goes on.</summary>
+        private static void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+        {
+            if (!(e.Exception is DatabaseException)) return;
+            e.Handled = true;
+            if (isShowingProblem) return; // One message is enough.
+            isShowingProblem = true;
+            MessageBox.Show("Locus couldn't read your time.\n\n" + e.Exception.Message, "Locus");
+            isShowingProblem = false;
         }
 
         /// <summary>Locus may sit in the tray for hours, so give back what the board used right away.</summary>

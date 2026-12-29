@@ -19,7 +19,7 @@ namespace Locus.Core
     }
 
     /// <summary>
-    /// Keeps the document in locus.db, an SQLite database. A save writes only what changed, in one transaction, so a crash
+    /// Keeps the document in locus.db, an SQLite database that also has the time entries. A save writes only what changed, in one transaction, so a crash
     /// can't leave half of it. Before the first save of a day, a copy goes to the backups folder.
     /// </summary>
     public sealed class Store : IDisposable
@@ -67,6 +67,20 @@ namespace Locus.Core
             if (database != null) database.Dispose();
             database = null;
             tables = null;
+        }
+
+        // ---- For TimeLog, which reads and writes its own table ----
+
+        /// <summary>Null as long as nothing was ever saved. Don't keep it: loading opens another one.</summary>
+        internal Database Database { get { return database; } }
+
+        /// <summary>Creates the database when there is none, and backs it up like a save does.</summary>
+        internal Database OpenToWrite()
+        {
+            if (!isLoaded) Load();
+            if (database == null) Create(new Document()); // The next save adds the tasks, if there are any.
+            else BackUp();
+            return database;
         }
 
         // ---- Loading ----
@@ -194,6 +208,7 @@ namespace Locus.Core
 
         private void DeleteNewFile()
         {
+            if (!Directory.Exists(folder)) return; // The first start.
             File.Delete(newPath);
             File.Delete(newPath + "-journal");
         }

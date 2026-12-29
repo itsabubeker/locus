@@ -6,11 +6,16 @@ namespace Locus.App
     /// <summary>Windows functions that WPF doesn't offer.</summary>
     static class Native
     {
-        public const int WM_CLOSE = 0x10, WM_CONTEXTMENU = 0x7B, WM_HOTKEY = 0x312, WM_APP = 0x8000;
+        public const int WM_CLOSE = 0x10, WM_MOUSEACTIVATE = 0x21, WM_CONTEXTMENU = 0x7B, WM_HOTKEY = 0x312, WM_APP = 0x8000;
         public const int NIN_SELECT = 0x400, NIN_KEYSELECT = 0x401;
         public const int NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2, NIM_SETVERSION = 4;
         public const int NIF_MESSAGE = 1, NIF_ICON = 2, NIF_TIP = 4, NIF_INFO = 0x10, NIF_SHOWTIP = 0x80;
         public const uint MOD_NOREPEAT = 0x4000;
+        public const int WS_CHILD = 0x40000000, WS_CLIPSIBLINGS = 0x4000000;
+        public const int MA_NOACTIVATE = 3, SW_HIDE = 0, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
+        public const int EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
+
+        public delegate void WinEventHandler(IntPtr hook, int message, IntPtr window, int item, int child, int thread, int time);
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         public struct NotifyIconData
@@ -63,8 +68,36 @@ namespace Locus.App
         [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
         [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string type, string name);
+
         [DllImport("user32.dll")]
-        private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, int flags);
+        public static extern IntPtr SetWinEventHook(int first, int last, IntPtr module, WinEventHandler handler, int process, int thread, int flags);
+
+        [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr SetParent(IntPtr window, IntPtr parent);
+        [DllImport("user32.dll")] public static extern bool UnhookWinEvent(IntPtr hook);
+        [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr window, out int process);
+        [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+        [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
+
+        [DllImport("user32.dll")]
+        public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, int flags);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct LastInputInfo { public int Size; public uint Time; }
+
+        [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInputInfo info);
+
+        /// <summary>How long ago the keyboard or mouse was used last, in any app. Windows tells only the time, not what was typed.</summary>
+        public static TimeSpan TimeSinceInput()
+        {
+            var info = new LastInputInfo { Size = Marshal.SizeOf(typeof(LastInputInfo)) };
+            if (!GetLastInputInfo(ref info)) return TimeSpan.Zero;
+            // Both count milliseconds since Windows started, and begin again after 49 days. The difference stays right.
+            // Some programs send input with a time that is a little ahead.
+            var ago = unchecked((uint)Environment.TickCount - info.Time);
+            return ago > int.MaxValue ? TimeSpan.Zero : TimeSpan.FromMilliseconds(ago);
+        }
 
         /// <summary>Whether Windows sees a file type, such as ".exe", as one that can run code.</summary>
         [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]

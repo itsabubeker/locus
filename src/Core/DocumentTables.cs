@@ -57,7 +57,20 @@ namespace Locus.Core
                 task_id TEXT NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
                 position INTEGER NOT NULL,
                 file TEXT NOT NULL,
-                PRIMARY KEY (task_id, position)) WITHOUT ROWID;"
+                PRIMARY KEY (task_id, position)) WITHOUT ROWID;",
+
+            // TimeLog uses this table. The index on a condition makes sure that only one entry runs.
+            @"CREATE TABLE time_entries (
+                id TEXT PRIMARY KEY NOT NULL,
+                title TEXT,
+                project_id TEXT REFERENCES projects (id) ON DELETE SET NULL,
+                task_id TEXT,
+                started_at INTEGER NOT NULL,
+                ended_at INTEGER CHECK (ended_at >= started_at),
+                seen_at INTEGER NOT NULL);
+            CREATE UNIQUE INDEX time_entries_running ON time_entries (ended_at IS NULL) WHERE ended_at IS NULL;
+            CREATE INDEX time_entries_by_end ON time_entries (ended_at);
+            CREATE INDEX time_entries_by_task ON time_entries (task_id);"
         };
 
         /// <summary>The space between two new positions, so that a card fits in between without moving the others.</summary>
@@ -160,7 +173,12 @@ namespace Locus.Core
             database.InTransaction(() =>
             {
                 foreach (var project in changedProjects) WriteProject(project, Find(projects, project.Item.Id));
-                foreach (var id in goneTasks) database.Run("DELETE FROM tasks WHERE id = ?", id);
+                foreach (var id in goneTasks)
+                {
+                    // The time that was spent on it keeps its title. It keeps the id too, for undo.
+                    database.Run("UPDATE time_entries SET title = ? WHERE task_id = ? AND title IS NULL", tasks[id].Item.Title, id);
+                    database.Run("DELETE FROM tasks WHERE id = ?", id);
+                }
                 foreach (var task in changedTasks) WriteTask(task, Find(tasks, task.Item.Id));
                 foreach (var id in goneProjects) database.Run("DELETE FROM projects WHERE id = ?", id);
             });
@@ -197,6 +215,8 @@ namespace Locus.Core
                     created_at = excluded.created_at, completed_at = excluded.completed_at",
                 task.Id, row.Position, task.ProjectId, task.Title, task.Notes, task.StatusText, task.PriorityText,
                 ToNumber(task.CreatedAt), task.CompletedAt == null ? (object)null : ToNumber(task.CompletedAt.Value));
+            // A deleted task that is back shows its own title again.
+            if (old == null) database.Run("UPDATE time_entries SET title = NULL WHERE task_id = ? AND title = ?", task.Id, task.Title);
 
             if (!SameList(task.Tags, old == null ? null : old.Tags, SameText))
             {
@@ -363,13 +383,13 @@ namespace Locus.Core
 
         // ---- Times are saved as milliseconds since 1970, in UTC ----
 
-        private static long ToNumber(DateTime time)
+        internal static long ToNumber(DateTime time)
         {
             var utc = time.Kind == DateTimeKind.Local ? time.ToUniversalTime() : time;
             return (utc.Ticks - Epoch.Ticks) / TimeSpan.TicksPerMillisecond;
         }
 
-        private static DateTime ToTime(long number)
+        internal static DateTime ToTime(long number)
         {
             var first = (DateTime.MinValue.Ticks - Epoch.Ticks) / TimeSpan.TicksPerMillisecond;
             var last = (DateTime.MaxValue.Ticks - Epoch.Ticks) / TimeSpan.TicksPerMillisecond;

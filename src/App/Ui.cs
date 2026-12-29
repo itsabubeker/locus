@@ -37,6 +37,15 @@ namespace Locus.App
         /// <summary>An icon in front of a text.</summary>
         public static Path Symbol(string name) { return new Path { Data = Icon(name) }.Styled("Symbol"); }
 
+        /// <summary>An icon and a text, for the content of a button.</summary>
+        public static StackPanel IconLabel(string icon, string text)
+        {
+            var panel = new StackPanel { Orientation = Orientation.Horizontal };
+            panel.Children.Add(Symbol(icon));
+            panel.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+            return panel;
+        }
+
         /// <summary>A project's colour.</summary>
         public static Border Dot(Project project, double size = 10)
         {
@@ -109,6 +118,8 @@ namespace Locus.App
             menu.Items.Add(item);
         }
 
+        public static void AddLine(this ContextMenu menu) { menu.Items.Add(new Separator().Styled("MenuLine")); }
+
         /// <summary>Opens a link of a project. Shows a short form of it, and all of it as a tooltip.</summary>
         public static Button LinkButton(string link)
         {
@@ -172,6 +183,13 @@ namespace Locus.App
         {
             var date = utc.ToLocalTime();
             return date.ToString(date.Year == DateTime.Now.Year ? "MMM d" : "MMM d, yyyy");
+        }
+
+        /// <summary>For example "Dec 23 - 29", for local dates. Other years are shown too.</summary>
+        public static string DateRange(DateTime first, DateTime last)
+        {
+            return first.ToString("MMM d") + " \u2013 " + last.ToString(first.Month == last.Month ? "%d" : "MMM d")
+                + (last.Year == DateTime.Today.Year ? "" : ", " + last.Year);
         }
 
         /// <summary>For example "3 days ago". After a month it is the date.</summary>

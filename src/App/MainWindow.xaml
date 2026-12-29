@@ -74,6 +74,38 @@
                 </DockPanel>
             </Border>
 
+            <Border x:Name="History" Grid.Row="1" Style="{DynamicResource ShelfPanel}" Margin="0,8,0,0" Visibility="Collapsed">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" Style="{DynamicResource ShelfHeadPanel}" Padding="19,14,24,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="130"/>
+                                <ColumnDefinition Width="60*" MaxWidth="460"/>
+                                <ColumnDefinition MinWidth="20"/>
+                                <ColumnDefinition Width="20*" MinWidth="150" MaxWidth="240"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="HistoryPeriod" Style="{DynamicResource SmallMuted}"/>
+                                <TextBlock x:Name="HistoryTotal" FontSize="26" FontWeight="SemiBold" Margin="-1,0,0,4"/>
+                                <StackPanel Orientation="Horizontal" Margin="-5,0,0,0">
+                                    <Button x:Name="HistoryOlder" Content="{DynamicResource ChevronLeftIcon}" Style="{DynamicResource PageButton}"
+                                            ToolTip="Seven days earlier" AutomationProperties.Name="Seven days earlier"/>
+                                    <Button x:Name="HistoryNewer" Content="{DynamicResource ChevronRightIcon}" Style="{DynamicResource PageButton}"
+                                            ToolTip="Seven days later" AutomationProperties.Name="Seven days later"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <UniformGrid x:Name="HistoryChart" Grid.Column="1" Rows="1" Height="96"/>
+                            <StackPanel x:Name="HistoryProjects" Grid.Column="3" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+                    <Border Style="{DynamicResource ShelfBodyPanel}">
+                        <ScrollViewer x:Name="HistoryScroller" VerticalScrollBarVisibility="Visible" Focusable="False">
+                            <StackPanel x:Name="HistoryRows" Background="{DynamicResource ShelfFill}" RenderOptions.ClearTypeHint="Enabled" Margin="10,12,2,12"/>
+                        </ScrollViewer>
+                    </Border>
+                </DockPanel>
+            </Border>
+
             <Border x:Name="EmptyBoard" Grid.Row="1" Style="{DynamicResource SurfacePanel}" Padding="40,32,40,34" Margin="0,0,0,80"
                     VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
                 <StackPanel>
@@ -179,6 +211,73 @@
                 </DockPanel>
             </Border>
 
+            <!-- At a fixed height, so that nothing jumps when the list of tasks opens. -->
+            <Border x:Name="EntryPanel" Width="460" VerticalAlignment="Top" Margin="0,110,0,20" Style="{DynamicResource Panel}" Padding="22,14,18,14">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top">
+                        <Button x:Name="EntryClose" DockPanel.Dock="Right" Content="{DynamicResource CloseIcon}" Style="{DynamicResource Icon}"
+                                ToolTip="Close (Esc)" AutomationProperties.Name="Close" TabIndex="20"/>
+                        <TextBlock x:Name="EntryHeading" Style="{DynamicResource SmallMuted}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+                        <Button x:Name="EntryDone" DockPanel.Dock="Right" Style="{DynamicResource BoxButton}" Padding="14,5,14,6" TabIndex="11"/>
+                        <Button x:Name="EntryDelete" Content="Delete" Style="{DynamicResource DangerButton}" HorizontalAlignment="Left" Margin="-11,0,0,0" TabIndex="12"/>
+                        <Border/>
+                    </DockPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <StackPanel Background="{DynamicResource Raised}" RenderOptions.ClearTypeHint="Enabled">
+                            <TextBox x:Name="EntryTitle" Style="{DynamicResource PlainInput}" FontSize="17" FontWeight="SemiBold" Margin="-2,4,0,12"
+                                     TextWrapping="Wrap" MaxHeight="110" AutomationProperties.Name="Title" TabIndex="0"/>
+                            <Border Height="1" Background="{DynamicResource Line}" Margin="0,0,0,8"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="76"/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="34"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="34"/>
+                                    <RowDefinition Height="38"/>
+                                    <RowDefinition Height="38"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="Task" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                <DockPanel Grid.Column="1" LastChildFill="False">
+                                    <Button x:Name="EntryTask" Style="{DynamicResource Picker}" MaxWidth="300" AutomationProperties.Name="Task" TabIndex="1"/>
+                                    <Button x:Name="EntryClearTask" Content="{DynamicResource CloseIcon}" Style="{DynamicResource Icon}"
+                                            ToolTip="No task" AutomationProperties.Name="Remove the task" TabIndex="2"/>
+                                </DockPanel>
+                                <StackPanel x:Name="EntryTaskChoice" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,4,0,10">
+                                    <TextBox x:Name="EntryTaskSearch" Style="{DynamicResource BoxInput}" Tag="Find a task" AutomationProperties.Name="Find a task" TabIndex="3"/>
+                                    <TextBlock x:Name="EntryTaskEmpty" Style="{DynamicResource Muted}" Margin="12,8,0,2"/>
+                                    <ListBox x:Name="EntryTaskResults" Margin="0,4,0,0" RenderOptions.ClearTypeHint="Enabled" Style="{DynamicResource SuggestionList}"
+                                             ItemTemplate="{DynamicResource SuggestionRow}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Tasks"/>
+                                </StackPanel>
+                                <TextBlock Grid.Row="2" Text="Project" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                <Button x:Name="EntryProject" Grid.Row="2" Grid.Column="1" Style="{DynamicResource Picker}" AutomationProperties.Name="Project" TabIndex="4"/>
+                                <TextBlock Grid.Row="3" Text="Day" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                    <TextBox x:Name="EntryDate" Style="{DynamicResource BoxInput}" Width="124" AutomationProperties.Name="Day" TabIndex="5"/>
+                                    <Button x:Name="EntryDayBefore" Content="{DynamicResource ChevronLeftIcon}" Style="{DynamicResource Icon}" Margin="4,0,0,0"
+                                            ToolTip="A day earlier" AutomationProperties.Name="A day earlier" TabIndex="6"/>
+                                    <Button x:Name="EntryDayAfter" Content="{DynamicResource ChevronRightIcon}" Style="{DynamicResource Icon}" Margin="0"
+                                            ToolTip="A day later" AutomationProperties.Name="A day later" TabIndex="7"/>
+                                </StackPanel>
+                                <TextBlock Grid.Row="4" Text="Time" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                    <TextBox x:Name="EntryStart" Style="{DynamicResource BoxInput}" Width="90" AutomationProperties.Name="Start" TabIndex="8"/>
+                                    <TextBlock Text="&#x2013;" Style="{DynamicResource Muted}" Margin="8,0" VerticalAlignment="Center"/>
+                                    <TextBox x:Name="EntryEnd" Style="{DynamicResource BoxInput}" Width="90" AutomationProperties.Name="End" TabIndex="9"/>
+                                    <TextBlock x:Name="EntryLength" Style="{DynamicResource Muted}" Typography.NumeralAlignment="Tabular" Margin="14,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock x:Name="EntryError" Grid.Row="5" Grid.ColumnSpan="2" Style="{DynamicResource ErrorText}" Margin="86,4,0,0"/>
+                            </Grid>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
             <!-- At the side, so that the board shows each change while you make it. -->
             <Border x:Name="SettingsPanel" Width="360" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,64,8,8"
                     Style="{DynamicResource Panel}" Padding="20,14,8,20" Focusable="True" FocusVisualStyle="{x:Null}">
@@ -225,6 +324,16 @@
                             <TextBlock x:Name="ShortcutMessage" Style="{DynamicResource SmallMuted}" Margin="0,8,0,0"/>
 
                             <DockPanel Margin="0,24,0,0">
+                                <CheckBox x:Name="TaskbarSwitch" DockPanel.Dock="Right" Style="{DynamicResource Switch}" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Show the timer in the taskbar"/>
+                                <TextBlock Text="Show the timer in the taskbar" Style="{DynamicResource Title}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <DockPanel Margin="0,14,0,0">
+                                <CheckBox x:Name="AwaySwitch" DockPanel.Dock="Right" Style="{DynamicResource Switch}" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Ask when the timer ran while I was away"/>
+                                <TextBlock Text="Ask when the timer ran while I was away" Style="{DynamicResource Title}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <DockPanel Margin="0,14,0,0">
                                 <CheckBox x:Name="StartSwitch" DockPanel.Dock="Right" Style="{DynamicResource Switch}" VerticalAlignment="Center"
                                           AutomationProperties.Name="Start with Windows"/>
                                 <TextBlock Text="Start with Windows" Style="{DynamicResource Title}" VerticalAlignment="Center"/>

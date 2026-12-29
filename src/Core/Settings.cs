@@ -25,6 +25,10 @@ namespace Locus.Core
 
         [DataMember(Name = "backlogOpen", Order = 6, EmitDefaultValue = false)] public bool BacklogOpen { get; set; }
 
+        [DataMember(Name = "taskbarTimerHidden", Order = 7, EmitDefaultValue = false)] public bool TaskbarTimerHidden { get; set; }
+
+        [DataMember(Name = "awayQuestionOff", Order = 8, EmitDefaultValue = false)] public bool AwayQuestionOff { get; set; }
+
         /// <summary>Settings are easy to choose again, so a damaged file just means the defaults.</summary>
         public static Settings Load(string folder)
         {

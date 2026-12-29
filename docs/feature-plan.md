@@ -3,7 +3,7 @@
 Two features, in this order:
 
 1. **Move the data to SQLite.** Nothing changes on screen. *Done.*
-2. **Time tracking** that works with or without a task, with entries that can be edited.
+2. **Time tracking** that works with or without a task, with entries that can be edited. *Done.*
 
 SQLite comes first because time entries keep growing, get edited, and need totals by day, project and task. That is slow and complicated with files that are rewritten as a whole.
 
@@ -81,7 +81,7 @@ If anything fails before step 4, the JSON files are untouched and the next start
 - Start and stop it without choosing anything. A task, a title and a project are all optional.
 - One timer runs at a time.
 - It isn't tied to the task: finishing, moving or deleting the task doesn't stop it.
-- `Ctrl+T` on a selected card starts it for that task. Anywhere else it starts without one. When the timer runs, it stops it.
+- `Ctrl+T` on a selected card starts it for that task. Anywhere else it starts without one. When the timer runs, it stops it, or switches to the selected card if that is another task.
 
 **Taskbar widget**
 
@@ -100,6 +100,7 @@ If anything fails before step 4, the JSON files are untouched and the next start
 **History page**
 
 - Entries by day, newest first, with a total per day. Click one to edit it.
+- Seven days at a time, with a bar per day in the colors of the projects, and the total per project.
 - It needs the same solid background as the Overview. In the trial it had none, so the background picture showed straight through. Its content was missing the `ShelfBodyPanel` border.
 
 ### Data
@@ -109,19 +110,21 @@ If anything fails before step 4, the JSON files are untouched and the next start
 | `id` | |
 | `title` | The user's own title, or null |
 | `project_id` | Null means no project |
-| `task_id` | Null means no task |
+| `task_id` | Null means no task. It stays when the task is deleted, for undo. |
 | `started_at` | |
 | `ended_at` | Null while it runs. An index allows only one such row. |
 | `seen_at` | When it was last seen running. Updated once a minute. |
 
 Rules:
 
-- **Sleep and crashes:** if the timer wasn't seen for more than 5 minutes, the entry ends at `seen_at`. Time asleep is never counted.
+- **Sleep and crashes:** if the timer wasn't seen for more than 5 minutes, the entry ends at `seen_at`. A shorter sleep still counts.
+- **Nobody there:** after 10 minutes without input, or 2 minutes locked, Locus asks whether to keep that time. It only asks, because reading and meetings have no input either. Removing it ends the entry where the absence began, and a new one goes on from where it ended.
+- **Quitting** works the same way: after a quick restart, such as an update, the timer goes on.
 - **Deleting a task** copies its title to its entries, if they have none. Undo connects them again.
 - **Deleting a project** leaves its entries without a project.
 - **Midnight:** an entry is stored once. Totals split it at local midnight.
 - **Overlaps** are allowed, because entries can be edited. Both count.
-- **End before start** can't be saved.
+- **End before start** can't be saved. An end up to 12 hours after the start can be on the next day.
 
 ### What the trial showed
 
@@ -136,12 +139,13 @@ A first version was built on JSON files and then set aside. These findings still
 
 ### Steps
 
-- [ ] Table, rules and totals, with tests
-- [ ] Start and stop: `Ctrl+T`, card menu, tray menu
-- [ ] History page
-- [ ] Entry editor, and adding by hand
-- [ ] Taskbar widget and its switch
-- [ ] README
+- [x] Table, rules and totals, with tests
+- [x] Start and stop: `Ctrl+T`, card menu, tray menu
+- [x] History page
+- [x] Entry editor, and adding by hand
+- [x] Taskbar widget and its switch
+- [x] Question after an absence, and its switch
+- [x] README
 
 ### Done when
 
@@ -152,11 +156,10 @@ A first version was built on JSON files and then set aside. These findings still
 
 ## Later
 
-- Totals per week, project and task
+- Totals per calendar week, month and task
 - Hours in the Overview and on cards
 - Filters in History
 - Export of tasks and time to JSON or CSV
-- A notice when the timer runs but nobody uses the computer
 
 ## Open questions
 

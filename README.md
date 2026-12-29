@@ -38,6 +38,17 @@ Each project can have notes and links to its website, repository or folder. The 
 
 Drag projects in the sidebar to change their order. Pinned projects stay on top. Done shows the last 7 days; search finds everything.
 
+### Time tracking
+
+Press `Ctrl+T` to start the timer, and again to stop it. On a selected card it starts for that task, also when it was running for another one. Anywhere else it starts without a task, and you can say later what it was for.
+
+- The timer is also in the taskbar, next to the tray icons. The button starts and stops it. Click the time to say what you are doing, or right-click to go on with something recent. You can turn it off in the settings.
+- The History shows seven days at a time: a bar per day, and all entries below. Click an entry to change its title, task, project, day or times, also while it runs. **Add time** adds one by hand.
+- When the timer runs but you don't touch the keyboard or mouse for 10 minutes, or lock the computer for 2, Locus asks what to do with that time when you are back. You can keep it or remove it; without an answer it stays. Locus only asks Windows when the last input was, not what it was. You can turn this off in the settings.
+- When the computer sleeps for more than 5 minutes, the entry ends where the sleep began. After a restart of Locus within 5 minutes, the timer goes on.
+- Time stays with its project when the task moves to another one, and stays in the History when the task is deleted.
+- Entries of less than 10 seconds with nothing filled in are dropped.
+
 | Shortcut | Action |
 |---|---|
 | `Ctrl+K` | Find a project or task |
@@ -45,11 +56,13 @@ Drag projects in the sidebar to change their order. Pinned projects stay on top.
 | `Ctrl+0` | All projects |
 | `Ctrl+D` | Doing now |
 | `Ctrl+P` | Overview |
+| `Ctrl+H` | History |
+| `Ctrl+T` | Start or stop the timer, or switch it to the selected card |
 | `Ctrl+B` | Open or close the backlog |
 | `Ctrl+N` | New task in the current project |
 | Arrow keys | Move between cards |
 | `Ctrl` + arrow keys | Move the card, or the project in the sidebar |
-| `Enter`, `Delete` | Edit or delete the card |
+| `Enter`, `Delete` | Edit or delete the card or time entry |
 | `Ctrl+V` | Add a copied image to the card |
 | `Ctrl+Z` | Undo a delete or archive |
 | `Ctrl+,` | Settings |
@@ -82,7 +95,7 @@ Everything is in `%APPDATA%\Locus`:
 
 | Name | Contents |
 |---|---|
-| `locus.db` | Projects and tasks, in an SQLite database. Locus uses the SQLite that is part of Windows. |
+| `locus.db` | Projects, tasks and time entries, in an SQLite database. Locus uses the SQLite that is part of Windows. |
 | `backups` | A copy of `locus.db` from before the first change of a day. The last 7 are kept. If `locus.db` is damaged, Locus opens the newest good one. |
 | `images` | Pasted images. When Locus starts, it deletes those that no task, backup or old file uses. |
 | `settings.json`, `background.jpg` | Settings, and the background picture if you chose one. |
@@ -113,3 +126,4 @@ To go back to a backup, quit Locus and replace `locus.db` with the copy.
 - [x] Backlog, priorities, checklists and pasted images
 - [x] Overview, pinned projects, project notes and links
 - [x] Tasks in an SQLite database, with daily backups
+- [x] Time tracking, with a timer in the taskbar and a history

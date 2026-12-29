@@ -8,7 +8,7 @@ using Microsoft.Win32;
 
 namespace Locus.App
 {
-    /// <summary>Colours, background, shortcut and start with Windows. Every change shows at once.</summary>
+    /// <summary>Colours, background, shortcut, timer and start with Windows. Every change shows at once.</summary>
     sealed class SettingsPanel
     {
         private readonly Preferences preferences;
@@ -20,6 +20,8 @@ namespace Locus.App
         private readonly Button shortcut;
         private readonly TextBlock message;
         private readonly CheckBox start;
+        private readonly CheckBox taskbar;
+        private readonly CheckBox away;
         private bool isRecording;
         private bool isShowing;
 
@@ -31,6 +33,8 @@ namespace Locus.App
             shortcut = Find<Button>("ShortcutButton");
             message = Find<TextBlock>("ShortcutMessage");
             start = Find<CheckBox>("StartSwitch");
+            taskbar = Find<CheckBox>("TaskbarSwitch");
+            away = Find<CheckBox>("AwaySwitch");
 
             OnClick("ThemeSystem", () => preferences.Theme = null);
             OnClick("ThemeLight", () => preferences.Theme = "light");
@@ -65,6 +69,8 @@ namespace Locus.App
             visibility.KeyUp += (s, e) => Save();
 
             start.Click += (s, e) => Try(() => preferences.StartsWithWindows = start.IsChecked == true);
+            taskbar.Click += (s, e) => Try(() => preferences.ShowsTaskbarTimer = taskbar.IsChecked == true);
+            away.Click += (s, e) => Try(() => preferences.AsksWhenAway = away.IsChecked == true);
             Find<Button>("SettingsClose").Click += (s, e) => close();
             shortcut.Click += (s, e) => Record();
             shortcut.LostKeyboardFocus += (s, e) => { if (isRecording) StopRecording(""); };
@@ -85,6 +91,8 @@ namespace Locus.App
         public void Open()
         {
             start.IsChecked = preferences.StartsWithWindows;
+            taskbar.IsChecked = preferences.ShowsTaskbarTimer;
+            away.IsChecked = preferences.AsksWhenAway;
             StopRecording("");
             ShowLook();
             colorPicker.Visibility = Visibility.Collapsed;
@@ -213,7 +221,7 @@ namespace Locus.App
             message.Visibility = Ui.ShowIf(text != "");
         }
 
-        private static void Try(Action change)
+        internal static void Try(Action change)
         {
             try { change(); }
             catch (Exception e)

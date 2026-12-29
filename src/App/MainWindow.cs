@@ -12,7 +12,7 @@ namespace Locus.App
     /// <summary>The main window: sidebar, heading, shortcuts and undo around the <see cref="Board"/>.</summary>
     sealed class MainWindow
     {
-        private enum View { AllProjects, DoingNow, Overview, OneProject }
+        private enum View { AllProjects, DoingNow, Overview, History, OneProject }
 
         private readonly Workspace workspace;
         private readonly Window window;
@@ -22,6 +22,9 @@ namespace Locus.App
         private readonly SettingsPanel settings;
         private readonly ProjectPanel projectPanel;
         private readonly Overview overview;
+        private readonly History history;
+        private readonly EntryEditor entryEditor;
+        private readonly Tracker tracker;
         private readonly Preferences preferences;
         private readonly StackPanel sidebar;
         private readonly Canvas dragLayer;
@@ -40,16 +43,15 @@ namespace Locus.App
         private bool isNaming;
         private Project naming;
         private bool isRebuilding;
+        private TextBlock clock; // Next to "History" in the sidebar, while the timer runs.
         private Project dropBefore;
         private string pictureVersion = "";
 
-        public static Window Create(Workspace workspace, Preferences preferences, ImageStore images)
-        {
-            return new MainWindow(workspace, preferences, images).window;
-        }
+        public Window Window { get { return window; } }
 
-        internal MainWindow(Workspace workspace, Preferences preferences, ImageStore images)
+        public MainWindow(Workspace workspace, Preferences preferences, ImageStore images, Tracker tracker)
         {
+            this.tracker = tracker;
             this.preferences = preferences;
             this.workspace = workspace;
             window = (Window)Program.LoadXaml("MainWindow.xaml");
@@ -62,6 +64,9 @@ namespace Locus.App
             {
                 OpenTask = OpenTask,
                 DeleteTask = DeleteTask,
+                StartTimer = tracker.Start,
+                StopTimer = tracker.Stop,
+                HasTimer = tracker.IsRunningOn,
                 OpenProject = p => Show(View.OneProject, p),
                 NewTask = NewTask,
                 ProjectMenu = ProjectMenu,
@@ -77,6 +82,8 @@ namespace Locus.App
                 OpenProject = p => Show(View.OneProject, p),
                 ProjectMenu = ProjectMenu
             };
+            history = new History(tracker, window) { OpenEntry = OpenEntry, DeleteEntry = DeleteEntry };
+            entryEditor = new EntryEditor(workspace, tracker, window, CloseOverlay, DeleteEntry);
             jumpBox = new JumpBox(workspace, window, CloseOverlay)
             {
                 OpenProject = p => Show(View.OneProject, p),
@@ -100,15 +107,20 @@ namespace Locus.App
 
             EventHandler refresh = (s, e) => Refresh();
             workspace.Changed += refresh;
+            tracker.Changed += Refresh;
+            tracker.Ticked += ShowClock;
             Action showPreferences = () => { ShowPicture(); ShowEmptyBoard(); };
             preferences.Changed += showPreferences;
             window.Closed += (s, e) =>
             {
                 workspace.Changed -= refresh;
+                tracker.Changed -= Refresh;
+                tracker.Ticked -= ShowClock;
                 preferences.Changed -= showPreferences;
                 toastTimer.Stop();
                 editor.Commit();
                 projectPanel.Commit();
+                entryEditor.Commit();
             };
             ShowPicture();
             Refresh();
@@ -123,9 +135,14 @@ namespace Locus.App
             view = newView;
             project = newProject;
             tag = null;
+            if (view == View.History) history.ShowLatest();
             Refresh();
-            board.Appear();
+            if (view == View.History) Find<UIElement>("History").Appear();
+            else board.Appear();
         }
+
+        /// <summary>The other views have no cards.</summary>
+        private bool HasBoard { get { return view != View.Overview && view != View.History; } }
 
         private void Refresh()
         {
@@ -134,12 +151,23 @@ namespace Locus.App
             ShowSidebar();
             ShowHeading();
             ShowBoard();
+            entryEditor.Refresh();
             isRebuilding = false;
         }
 
         private void ShowBoard()
         {
             Find<UIElement>("Overview").Visibility = Ui.ShowIf(view == View.Overview);
+            Find<UIElement>("History").Visibility = Ui.ShowIf(view == View.History);
+            if (view == View.History)
+            {
+                history.Show();
+                Find<UIElement>("History").Visibility = Ui.ShowIf(!history.IsEmpty);
+                Find<UIElement>("Columns").Visibility = Visibility.Collapsed;
+                ShowToday();
+                ShowEmptyBoard();
+                return;
+            }
             if (view == View.Overview)
             {
                 overview.Show();
@@ -170,11 +198,29 @@ namespace Locus.App
 
         private void ShowEmptyBoard()
         {
-            Find<UIElement>("EmptyBoard").Visibility = Ui.ShowIf(view == View.Overview ? overview.IsEmpty : board.IsEmpty);
-            Find<TextBlock>("EmptyTitle").Text = tag != null ? "No tasks here" : view == View.DoingNow ? "Nothing in progress" : "Ready when you are";
+            Find<UIElement>("EmptyBoard").Visibility = Ui.ShowIf(view == View.Overview ? overview.IsEmpty
+                : view == View.History ? history.IsEmpty : board.IsEmpty);
+            Find<TextBlock>("EmptyTitle").Text = tag != null ? "No tasks here" : view == View.DoingNow ? "Nothing in progress"
+                : view == View.History ? "No time recorded yet" : "Ready when you are";
             Find<TextBlock>("EmptyText").Text = tag != null ? "Nothing on this board is tagged " + tag + "."
                 : view == View.DoingNow ? "Drag a card to Doing when you start on it."
+                : view == View.History ? "Press Ctrl+T to start the timer. You can say later what it was for."
                 : "Press " + preferences.Shortcut + " in any app and type your first task.";
+        }
+
+        private void ShowToday()
+        {
+            Find<TextBlock>("Subtitle").Text = TimeText.Short(tracker.Log.Days(DateTime.Today, 1)[0].Total) + " today";
+        }
+
+        /// <summary>Once a second while the timer runs.</summary>
+        private void ShowClock()
+        {
+            clock.Text = tracker.IsRunning ? TimeText.Clock(tracker.Log.Elapsed) : "";
+            entryEditor.Tick();
+            if (view != View.History) return;
+            history.Tick();
+            ShowToday();
         }
 
         private void ShowPicture()
@@ -201,7 +247,7 @@ namespace Locus.App
                 heading.Children.Add(dot);
             }
             var title = Ui.Text(view == View.OneProject ? Ui.NameOf(project) : view == View.DoingNow ? "Doing now"
-                : view == View.Overview ? "Overview" : "All projects", "Heading");
+                : view == View.Overview ? "Overview" : view == View.History ? "History" : "All projects", "Heading");
             title.TextTrimming = TextTrimming.CharacterEllipsis;
             title.MaxWidth = 300;
             heading.Children.Add(title);
@@ -213,6 +259,17 @@ namespace Locus.App
                 clear.Background = Ui.TagFill(tag);
                 clear.BorderBrush = Ui.TagLine(tag);
                 heading.Children.Add(clear);
+            }
+            if (view == View.History)
+            {
+                var toggle = tracker.IsRunning ? "Stop timer" : "Start timer";
+                var timer = Ui.Button(Ui.IconLabel(tracker.IsRunning ? "Stop" : "Play", toggle), "LinkButton", toggle, () => tracker.Toggle());
+                timer.ToolTip = "Ctrl+T";
+                var add = Ui.Button(Ui.IconLabel("Plus", "Add time"), "LinkButton", "Add time", () => { OpenOverlay("EntryPanel"); entryEditor.OpenNew(history.DayToAdd); });
+                add.ToolTip = "Add time by hand";
+                add.Margin = new Thickness(6, 0, 0, 0);
+                Find<Panel>("HeadingLinks").Children.Add(timer);
+                Find<Panel>("HeadingLinks").Children.Add(add);
             }
             if (view != View.OneProject || project == null) return;
 
@@ -256,6 +313,10 @@ namespace Locus.App
             AddRow("All projects", Ui.Symbol("Grid"), "", view == View.AllProjects, View.AllProjects, () => Show(View.AllProjects)).ToolTip = "Ctrl+0";
             AddRow("Doing now", Ui.Symbol("Bolt"), CountText(doing), view == View.DoingNow, View.DoingNow, () => Show(View.DoingNow)).ToolTip = "Ctrl+D";
             AddRow("Overview", Ui.Symbol("List"), "", view == View.Overview, View.Overview, () => Show(View.Overview)).ToolTip = "Ctrl+P";
+            clock = Ui.Text(tracker.IsRunning ? TimeText.Clock(tracker.Log.Elapsed) : "", "SmallMuted");
+            clock.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+            System.Windows.Documents.Typography.SetNumeralAlignment(clock, FontNumeralAlignment.Tabular);
+            AddRow("History", Ui.Symbol("Clock"), clock, view == View.History, View.History, () => Show(View.History)).ToolTip = "Ctrl+H";
 
             var pinned = active.TakeWhile(p => p.Pinned).Count();
             if (pinned > 0) sidebar.Children.Add(new Border { Padding = new Thickness(8, 16, 0, 6), Child = Ui.Text("Pinned", "SmallMuted") });
@@ -305,7 +366,7 @@ namespace Locus.App
             }.Styled("TagTile").Named(name);
             pill.Click += () =>
             {
-                if (view == View.Overview) view = View.AllProjects; // The overview has no cards to filter.
+                if (!HasBoard) view = View.AllProjects;
                 tag = tag == name ? null : name;
                 Refresh();
             };
@@ -349,9 +410,13 @@ namespace Locus.App
 
         private Tile AddRow(string text, FrameworkElement symbol, string count, bool isSelected, object item, Action click)
         {
+            return AddRow(text, symbol, Ui.Text(count, "SmallMuted"), isSelected, item, click);
+        }
+
+        private Tile AddRow(string text, FrameworkElement symbol, TextBlock number, bool isSelected, object item, Action click)
+        {
             var content = new DockPanel { Height = 26 };
             if (symbol != null) content.Children.Add(symbol);
-            var number = Ui.Text(count, "SmallMuted");
             number.Margin = new Thickness(8, 0, 0, 0);
             DockPanel.SetDock(number, Dock.Right);
             content.Children.Add(number);
@@ -421,7 +486,7 @@ namespace Locus.App
         {
             var menu = new ContextMenu();
             menu.AddItem("Notes and links", () => OpenProjectPanel(item));
-            menu.AddItem("Add task", () => { if (view == View.DoingNow || view == View.Overview) Show(View.OneProject, item); board.Compose(item, Status.Todo); });
+            menu.AddItem("Add task", () => { if (view == View.DoingNow || !HasBoard) Show(View.OneProject, item); board.Compose(item, Status.Todo); });
             if (item.Archived)
                 menu.AddItem("Restore", () => workspace.SetArchived(item, false));
             else
@@ -498,13 +563,13 @@ namespace Locus.App
 
         private void NewTask(Status status)
         {
-            if (view == View.Overview) Show(View.AllProjects);
+            if (!HasBoard) Show(View.AllProjects);
             board.ComposeHere(view == View.OneProject ? project : null, status);
         }
 
         private void ToggleBacklog()
         {
-            if (view == View.DoingNow || view == View.Overview) return; // It isn't on screen there.
+            if (view == View.DoingNow || !HasBoard) return; // It isn't on screen there.
             preferences.BacklogOpen = board.IsBacklogOpen = !board.IsBacklogOpen;
             Refresh();
             try { preferences.Save(); }
@@ -515,6 +580,15 @@ namespace Locus.App
         {
             var index = workspace.DeleteTask(task);
             ShowToast("Deleted \u201c" + task.Title + "\u201d", () => workspace.RestoreTask(task, index));
+        }
+
+        private void DeleteEntry(TimeEntry entry)
+        {
+            var now = DateTime.UtcNow;
+            var length = (entry.End ?? now) - entry.Start;
+            var title = tracker.TitleOf(entry);
+            tracker.Delete(entry);
+            ShowToast("Deleted " + TimeText.Short(length) + (title == null ? "" : " of \u201c" + title + "\u201d"), () => tracker.Restore(entry, now));
         }
 
         private void ShowToast(string text, Action undoAction)
@@ -550,7 +624,7 @@ namespace Locus.App
             CloseOverlay();
             Find<UIElement>("Overlay").Visibility = Visibility.Visible;
             Find<UIElement>("Scrim").Opacity = panel == "SettingsPanel" ? 0 : 1; // The board previews the settings.
-            foreach (var name in new[] { "EditorPanel", "JumpPanel", "SettingsPanel", "ProjectPanel" })
+            foreach (var name in new[] { "EditorPanel", "EntryPanel", "JumpPanel", "SettingsPanel", "ProjectPanel" })
                 Find<UIElement>(name).Visibility = Ui.ShowIf(name == panel);
             Find<UIElement>(panel).Appear();
         }
@@ -562,12 +636,28 @@ namespace Locus.App
             projectPanel.Commit();
             var task = editor.Commit();
             if (task != null) board.Focus(task);
+            var entry = entryEditor.Commit();
+            if (entry != null && view == View.History) history.Focus(entry);
         }
 
         private void OpenTask(TaskItem task)
         {
             OpenOverlay("EditorPanel");
             editor.Open(task);
+        }
+
+        private void OpenEntry(TimeEntry entry)
+        {
+            OpenOverlay("EntryPanel");
+            entryEditor.Open(entry);
+        }
+
+        /// <summary>For the taskbar: shows the history, and what is running now.</summary>
+        public void ShowHistory(bool openRunning)
+        {
+            CloseOverlay();
+            Show(View.History);
+            if (openRunning && tracker.IsRunning) OpenEntry(tracker.Log.Running);
         }
 
         private void OpenProjectPanel(Project item)
@@ -600,7 +690,8 @@ namespace Locus.App
             if (settings.IsRecording) return false;
             if (IsOverlayOpen && key == Key.Escape)
             {
-                CloseOverlay();
+                if (entryEditor.IsChoosing) entryEditor.StopChoosing();
+                else CloseOverlay();
                 return true;
             }
             if (modifiers != ModifierKeys.Control) return false;
@@ -621,6 +712,8 @@ namespace Locus.App
             else if (key == Key.N) NewTask(Status.Todo);
             else if (key == Key.D) Show(View.DoingNow);
             else if (key == Key.P) Show(View.Overview);
+            else if (key == Key.H) Show(View.History);
+            else if (key == Key.T) tracker.Switch(board.FocusedTask);
             else if (key == Key.B) ToggleBacklog();
             else if (key == Key.D0 || key == Key.NumPad0) Show(View.AllProjects);
             else

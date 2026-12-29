@@ -5,6 +5,7 @@
     <Geometry x:Key="MoreIcon">M2.85,8 a0.4,0.4 0 1 0 0.8,0 a0.4,0.4 0 1 0 -0.8,0 M7.6,8 a0.4,0.4 0 1 0 0.8,0 a0.4,0.4 0 1 0 -0.8,0 M12.35,8 a0.4,0.4 0 1 0 0.8,0 a0.4,0.4 0 1 0 -0.8,0</Geometry>
     <Geometry x:Key="ChevronDownIcon">M4,6.25 L8,10.25 L12,6.25</Geometry>
     <Geometry x:Key="ChevronLeftIcon">M9.75,4 L5.75,8 L9.75,12</Geometry>
+    <Geometry x:Key="ChevronRightIcon">M6.25,4 L10.25,8 L6.25,12</Geometry>
     <Geometry x:Key="ListIcon">M2.75,4 h0.01 M2.75,8 h0.01 M2.75,12 h0.01 M6,4 H13.25 M6,8 H13.25 M6,12 H13.25</Geometry>
     <Geometry x:Key="FlagIcon">M4,13.75 V2.75 H12.25 L10.25,6 L12.25,9.25 H4</Geometry>
     <Geometry x:Key="StepsIcon">M2.75,4.6 L3.85,5.7 L6,3.3 M2.75,10.8 L3.85,11.9 L6,9.5 M8.75,4.75 H13.25 M8.75,11 H13.25</Geometry>
@@ -18,6 +19,10 @@
     <Geometry x:Key="SlidersIcon">M2.5,5 H7.75 M11.75,5 H13.5 M7.75,5 a2,2 0 1 0 4,0 a2,2 0 1 0 -4,0 M2.5,11 H4.25 M8.25,11 H13.5 M4.25,11 a2,2 0 1 0 4,0 a2,2 0 1 0 -4,0</Geometry>
     <Geometry x:Key="GridIcon">M3.75,2.75 h2.25 a1,1 0 0 1 1,1 v2.25 a1,1 0 0 1 -1,1 h-2.25 a1,1 0 0 1 -1,-1 v-2.25 a1,1 0 0 1 1,-1 z M3.75,9 h2.25 a1,1 0 0 1 1,1 v2.25 a1,1 0 0 1 -1,1 h-2.25 a1,1 0 0 1 -1,-1 v-2.25 a1,1 0 0 1 1,-1 z M10,2.75 h2.25 a1,1 0 0 1 1,1 v2.25 a1,1 0 0 1 -1,1 h-2.25 a1,1 0 0 1 -1,-1 v-2.25 a1,1 0 0 1 1,-1 z M10,9 h2.25 a1,1 0 0 1 1,1 v2.25 a1,1 0 0 1 -1,1 h-2.25 a1,1 0 0 1 -1,-1 v-2.25 a1,1 0 0 1 1,-1 z</Geometry>
     <Geometry x:Key="BoltIcon">M9,1.75 L3.25,9 H7.75 L7,14.25 L12.75,7 H8.25 Z</Geometry>
+    <Geometry x:Key="ClockIcon">M2.5,8 a5.5,5.5 0 1 0 11,0 a5.5,5.5 0 1 0 -11,0 M8,4.75 V8 L10.25,9.5</Geometry>
+    <!-- The triangle is a little to the right, so that it looks centered. -->
+    <Geometry x:Key="PlayIcon">M5.75,4 L12,8 L5.75,12 Z</Geometry>
+    <Geometry x:Key="StopIcon">M5.25,4.25 h5.5 a1,1 0 0 1 1,1 v5.5 a1,1 0 0 1 -1,1 h-5.5 a1,1 0 0 1 -1,-1 v-5.5 a1,1 0 0 1 1,-1 z</Geometry>
     <Geometry x:Key="MinimizeIcon">M3.5,8 H12.5</Geometry>
     <Geometry x:Key="MaximizeIcon">M4.75,3.75 h6.5 a1,1 0 0 1 1,1 v6.5 a1,1 0 0 1 -1,1 h-6.5 a1,1 0 0 1 -1,-1 v-6.5 a1,1 0 0 1 1,-1 z</Geometry>
     <Geometry x:Key="RestoreIcon">M4.25,5.5 h5.25 a1,1 0 0 1 1,1 v5.25 a1,1 0 0 1 -1,1 h-5.25 a1,1 0 0 1 -1,-1 v-5.25 a1,1 0 0 1 1,-1 z M6,3.25 H11.5 A1.25,1.25 0 0 1 12.75,4.5 V10</Geometry>
@@ -130,6 +135,27 @@
         <Setter Property="Height" Value="28"/>
         <Setter Property="Padding" Value="0"/>
         <Setter Property="Margin" Value="2,0,0,0"/>
+    </Style>
+    <!-- The button at the end of a row. It keeps its space, so that the columns stay in line. -->
+    <Style x:Key="RowButton" TargetType="Button" BasedOn="{StaticResource Icon}">
+        <Setter Property="Opacity" Value="0"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ContentControl}}" Value="True">
+                <Setter Property="Opacity" Value="1"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=ContentControl}}" Value="True">
+                <Setter Property="Opacity" Value="1"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <!-- The arrows of the history. -->
+    <Style x:Key="PageButton" TargetType="Button" BasedOn="{StaticResource Icon}">
+        <Setter Property="Width" Value="24"/>
+        <Setter Property="Height" Value="24"/>
+        <Setter Property="Margin" Value="0"/>
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+        </Style.Triggers>
     </Style>
     <!-- Buttons that only take up space while the pointer or the keyboard is in their row. -->
     <Style x:Key="HoverButtons" TargetType="StackPanel">
@@ -451,6 +477,22 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <Style x:Key="HistoryTile" TargetType="ContentControl" BasedOn="{StaticResource SidebarTile}">
+        <Setter Property="Margin" Value="0"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <Border x:Name="Back" Background="Transparent" BorderBrush="Transparent" Padding="9,3,5,3" BorderThickness="1" CornerRadius="4">
+                        <ContentPresenter/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Back" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <!-- The closed backlog. -->
     <Style x:Key="RailTile" TargetType="ContentControl" BasedOn="{StaticResource Tile}">
         <Setter Property="Template">
@@ -568,6 +610,22 @@
         <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
         <Setter Property="BorderThickness" Value="0,0,0,1"/>
     </Style>
+    <!-- The entries of one day. -->
+    <Style x:Key="HistoryCard" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource Raised}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Padding" Value="4"/>
+    </Style>
+    <!-- One day in the chart of the history. -->
+    <Style x:Key="HistoryDay" TargetType="Border">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="CornerRadius" Value="5"/>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+        </Style.Triggers>
+    </Style>
     <!-- The lower part of a card. Its corners fit inside the outline of the card. -->
     <Style x:Key="CardFootPanel" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource CardFoot}"/>
@@ -642,6 +700,13 @@
                         </ScrollViewer>
                     </Border>
                 </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="MenuLine" TargetType="Separator">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator"><Border Height="1" Margin="10,5" Background="{DynamicResource Line}"/></ControlTemplate>
             </Setter.Value>
         </Setter>
     </Style>

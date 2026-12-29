@@ -53,6 +53,9 @@ namespace Locus.App
 
         public Action<TaskItem> OpenTask;
         public Action<TaskItem> DeleteTask;
+        public Action<TaskItem> StartTimer;
+        public Action StopTimer;
+        public Func<TaskItem, bool> HasTimer;
         public Action<Project> OpenProject;
         public Action<Status> NewTask;
         public Func<Project, ContextMenu> ProjectMenu;
@@ -113,12 +116,14 @@ namespace Locus.App
             public Priority Priority { get; private set; }
             public string Steps { get; private set; } // For example "2/5", or empty.
             public string Images { get; private set; }
+            public bool HasTimer { get; private set; }
             public bool IsDone { get { return Status == Status.Done; } }
             private Status Status { get; set; }
             private string ProjectId { get; set; } // Decides the colour.
 
-            public Card(TaskItem task)
+            public Card(TaskItem task, bool hasTimer)
             {
+                HasTimer = hasTimer;
                 Task = task;
                 Title = task.Title;
                 Tags = string.Join(" ", task.Tags);
@@ -135,7 +140,7 @@ namespace Locus.App
             {
                 return Title == other.Title && Tags == other.Tags && Notes == other.Notes
                     && Priority == other.Priority && Steps == other.Steps && Images == other.Images
-                    && Created == other.Created && Status == other.Status && ProjectId == other.ProjectId;
+                    && HasTimer == other.HasTimer && Created == other.Created && Status == other.Status && ProjectId == other.ProjectId;
             }
         }
 
@@ -356,7 +361,7 @@ namespace Locus.App
             foreach (var task in tasks)
             {
                 Tile tile;
-                var card = new Card(task);
+                var card = new Card(task, HasTimer(task));
                 if (!tiles.TryGetValue(task, out tile) || !card.LooksLike((Card)tile.DataContext))
                 {
                     var isFinished = card.IsDone && tile != null && !((Card)tile.DataContext).IsDone;
@@ -487,6 +492,13 @@ namespace Locus.App
                 flag.Margin = new Thickness(0, 0, 7, 0);
                 details.Children.Add(flag);
             }
+            if (card.HasTimer)
+            {
+                var clock = Ui.Symbol("Clock").Named("Timer is running");
+                clock.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Accent");
+                clock.ToolTip = "The timer is running. Ctrl+T stops it.";
+                details.Children.Add(clock);
+            }
             var created = Ui.Text(card.Created, "SmallMuted");
             created.Margin = new Thickness(0, 4, 9, 4); // As high as a tag, so that every footer is.
             created.ToolTip = "Created " + task.CreatedAt.ToLocalTime().ToString("f");
@@ -543,6 +555,8 @@ namespace Locus.App
             tile.Focus();
             var menu = new ContextMenu();
             menu.AddItem("Edit", () => OpenTask(task), "Enter");
+            if (HasTimer(task)) menu.AddItem("Stop timer", StopTimer, "Ctrl+T");
+            else menu.AddItem("Start timer", () => StartTimer(task), "Ctrl+T");
             foreach (var status in AllColumns.Where(s => s != task.Status))
             {
                 var next = status;
@@ -618,7 +632,8 @@ namespace Locus.App
 
         // ---- Keyboard ----
 
-        private TaskItem FocusedTask
+        /// <summary>The task of the selected card, or null.</summary>
+        public TaskItem FocusedTask
         {
             get
             {

@@ -19,6 +19,24 @@ static partial class Tests
         });
     }
 
+    public static void First_start_makes_the_folder()
+    {
+        InFolder((unused, parent) =>
+        {
+            var folder = Path.Combine(parent, "new");
+            using (var store = new Store(folder))
+            {
+                Equal(0, store.Load().Document.Tasks.Count);
+                var time = new TimeLog(store, () => now);
+                Equal(0, time.Days(now, 7)[0].Slices.Count);
+                Equal(false, Directory.Exists(folder));
+                time.Start("Works");
+                store.Save(FullDocument());
+            }
+            Same(FullDocument(), folder);
+        });
+    }
+
     public static void Any_series_of_changes_is_saved()
     {
         InFolder((store, folder) =>
