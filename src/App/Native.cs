@@ -6,7 +6,7 @@ namespace Locus.App
     /// <summary>Windows functions that WPF doesn't offer.</summary>
     static class Native
     {
-        public const int WM_CONTEXTMENU = 0x7B, WM_HOTKEY = 0x312, WM_APP = 0x8000;
+        public const int WM_CLOSE = 0x10, WM_CONTEXTMENU = 0x7B, WM_HOTKEY = 0x312, WM_APP = 0x8000;
         public const int NIN_SELECT = 0x400, NIN_KEYSELECT = 0x401;
         public const int NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2, NIM_SETVERSION = 4;
         public const int NIF_MESSAGE = 1, NIF_ICON = 2, NIF_TIP = 4, NIF_INFO = 0x10, NIF_SHOWTIP = 0x80;

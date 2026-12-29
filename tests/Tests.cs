@@ -3,6 +3,8 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using Locus.Core;
+using Locus.Setup;
+using Microsoft.Win32;
 
 /// <summary>Runs every public static method below as a test.</summary>
 static class Tests
@@ -627,6 +629,43 @@ static class Tests
         foreach (var good in new[] { "#5E6AD2", "#abc" }) Equal(true, Workspace.IsColor(good));
         foreach (var bad in new[] { null, "", "red", "#12", "#5E6AD2\n", "#GGGGGG", "sc#1,0,0,0", "ContextColor file:///c:/x.icc 1,0" })
             Equal(false, Workspace.IsColor(bad));
+    }
+
+    // ---- Setup ----
+
+    public static void Setup_installs_updates_and_uninstalls()
+    {
+        const string entry = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Locus";
+        var testKey = @"Software\LocusTest-" + Guid.NewGuid().ToString("N");
+        InFolder((store, folder) =>
+        {
+            var root = Registry.CurrentUser.CreateSubKey(testKey);
+            try
+            {
+                var target = Path.Combine(folder, "Program Files", "Locus");
+                var installer = new Installer(target, folder, root);
+                var self = Assembly.GetExecutingAssembly().Location;
+                Equal(false, installer.IsInstalled);
+                for (var i = 0; i < 2; i++) // The second time is an update.
+                    using (var app = File.OpenRead(self)) installer.Install(app, self);
+
+                Equal(true, installer.IsInstalled);
+                Equal(new FileInfo(self).Length, new FileInfo(installer.AppPath).Length);
+                Equal(true, File.Exists(Path.Combine(folder, "Locus.lnk")));
+                using (var key = root.OpenSubKey(entry))
+                    Equal("\"" + installer.UninstallerPath + "\"", key.GetValue("UninstallString"));
+
+                installer.Uninstall();
+                Equal(false, installer.IsInstalled);
+                Equal(false, File.Exists(Path.Combine(folder, "Locus.lnk")));
+                Equal(null, root.OpenSubKey(entry));
+            }
+            finally
+            {
+                root.Dispose();
+                Registry.CurrentUser.DeleteSubKeyTree(testKey, false);
+            }
+        });
     }
 
     // ---- Helpers ----

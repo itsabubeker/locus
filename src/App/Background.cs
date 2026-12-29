@@ -18,6 +18,7 @@ namespace Locus.App
         private readonly ContextMenu menu = new ContextMenu();
         private readonly Action openBoard;
         private readonly Action toggleCapture;
+        private readonly Action quit;
         private readonly MenuItem addTask;
         private int hotKeyId = 1;
 
@@ -25,13 +26,14 @@ namespace Locus.App
         {
             this.openBoard = openBoard;
             this.toggleCapture = toggleCapture;
+            this.quit = quit;
             menu.AddItem("Add task", toggleCapture, preferences.Shortcut.ToString());
             menu.AddItem("Open Locus", openBoard);
             menu.AddItem("Quit", quit);
             addTask = (MenuItem)menu.Items[0];
             preferences.Changed += () => addTask.InputGestureText = preferences.Shortcut.ToString();
 
-            // A real but never shown window: message-only windows don't hear when Explorer restarts.
+            // A real but never shown window: message-only windows don't hear when Explorer restarts. Setup finds it by its name.
             source = new HwndSource(new HwndSourceParameters("Locus background") { WindowStyle = 0 });
             source.AddHook(OnMessage);
             AddIcon();
@@ -93,6 +95,11 @@ namespace Locus.App
         {
             if (message == Native.WM_HOTKEY) toggleCapture();
             else if (message == taskbarCreated) AddIcon();
+            else if (message == Native.WM_CLOSE) // Setup asks Locus to quit before an update.
+            {
+                handled = true;
+                quit();
+            }
             else if (message == TrayMessage)
             {
                 var action = (int)((long)lParam & 0xFFFF);
