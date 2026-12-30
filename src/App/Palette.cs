@@ -36,7 +36,8 @@ namespace Locus.App
             var muted = Readable(Mix(panel, text, 0.58), far, 4.5, surfaces);
             var accentFill = Readable(theme, far, 2, panel, raised);
 
-            // A picture shows between the sidebar, the header and the columns, and a little through them. Cards stay solid.
+            // A picture shows between the sidebar, the header and the columns, and a little through them. The cards of the board stay solid.
+            // The Overview and the History fill the window, without gaps. The picture shows through them and their cards instead.
             var veil = picture == null ? 0 : 0.7 - 0.55 * picture.Value;
             var opacity = picture == null ? 1 : 0.92 - 0.2 * picture.Value;
             if (picture != null) muted = Mix(muted, text, 0.6 * picture.Value);
@@ -47,6 +48,8 @@ namespace Locus.App
                 { "Veil", Fade(canvas, veil) },
                 { "Surface", Fade(panel, opacity) },
                 { "Shelf", Fade(shelf, opacity) },
+                { "Page", Fade(shelf, picture == null ? 1 : 0.6) },
+                { "PageCard", Fade(raised, picture == null ? 1 : 0.5) }, // On top of the page, so half as much shows.
                 { "SurfaceFill", picture == null ? panel : Colors.Transparent }, // Behind scrolling text. See MainWindow.xaml.
                 { "ShelfFill", picture == null ? shelf : Colors.Transparent },
                 { "Raised", raised },

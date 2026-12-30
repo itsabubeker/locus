@@ -124,7 +124,7 @@ To go back to a backup, quit Locus and replace `locus.db` with the copy.
 ## Design principles
 
 - Clean, modern and intuitive: flat surfaces, slightly rounded corners and quiet text. No glows, and no gradients except the fading line in the logo.
-- The sidebar, the header and the columns are separate bordered panels on the window background. A picture shows between them and a little through them.
+- The sidebar, the header and the columns are separate bordered panels on the window background. A picture shows between them and a little through them. The Overview and the History have no gaps, so more of it shows through them, but less through their cards, to keep the text readable.
 - Cards are neutral and sit in a bordered column per status. Color comes from the project dots, status rings and tags (tinted, with a border in the same color), plus a small burst when a task is finished.
 - One set of line icons, in `Styles.xaml`, drawn as thick as the status rings.
 - Neutral by default, with one accent. The user's theme and background bring the color. `Palette.cs` works out the rest.

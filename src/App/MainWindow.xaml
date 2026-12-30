@@ -71,7 +71,7 @@
                             <StackPanel x:Name="OverviewPeriods" Orientation="Horizontal"/>
                         </DockPanel>
                     </Border>
-                    <Border Style="{DynamicResource ShelfBodyPanel}">
+                    <Border Style="{DynamicResource PageBodyPanel}">
                         <ScrollViewer VerticalScrollBarVisibility="Visible" Focusable="False">
                             <StackPanel Background="{DynamicResource ShelfFill}" RenderOptions.ClearTypeHint="Enabled" Margin="10,10,2,2">
                                 <!-- Each card has half a gap at both sides, so this lines the outer ones up with the lists below. -->
@@ -119,7 +119,7 @@
                             <StackPanel x:Name="HistoryProjects" Grid.Column="3" VerticalAlignment="Center"/>
                         </Grid>
                     </Border>
-                    <Border Style="{DynamicResource ShelfBodyPanel}">
+                    <Border Style="{DynamicResource PageBodyPanel}">
                         <ScrollViewer x:Name="HistoryScroller" VerticalScrollBarVisibility="Visible" Focusable="False">
                             <StackPanel x:Name="HistoryRows" Background="{DynamicResource ShelfFill}" RenderOptions.ClearTypeHint="Enabled" Margin="10,12,2,12"/>
                         </ScrollViewer>
@@ -156,7 +156,7 @@
                                         <StackPanel x:Name="CountdownMore" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,3"/>
                                     </Grid>
                                 </StackPanel>
-                                <Border Grid.Column="1" Style="{DynamicResource HistoryCard}" Padding="11,10,11,10" VerticalAlignment="Center">
+                                <Border Grid.Column="1" Style="{DynamicResource HistoryCard}" Background="{DynamicResource Raised}" Padding="11,10,11,10" VerticalAlignment="Center">
                                     <StackPanel>
                                         <TextBlock Text="Alarm" Style="{DynamicResource Title}" Margin="3,0,0,5"/>
                                         <UniformGrid x:Name="AlarmSounds" Columns="3"/>

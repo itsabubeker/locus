@@ -690,6 +690,10 @@
         <Setter Property="Background" Value="{DynamicResource Shelf}"/>
         <Setter Property="CornerRadius" Value="0,0,7,7"/>
     </Style>
+    <!-- The Overview and the History. -->
+    <Style x:Key="PageBodyPanel" TargetType="Border" BasedOn="{StaticResource ShelfBodyPanel}">
+        <Setter Property="Background" Value="{DynamicResource Page}"/>
+    </Style>
     <Style x:Key="ShelfHeadPanel" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource Surface}"/>
         <Setter Property="CornerRadius" Value="7,7,0,0"/>
@@ -698,7 +702,7 @@
     </Style>
     <!-- The entries of one day. -->
     <Style x:Key="HistoryCard" TargetType="Border">
-        <Setter Property="Background" Value="{DynamicResource Raised}"/>
+        <Setter Property="Background" Value="{DynamicResource PageCard}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="CornerRadius" Value="6"/>
