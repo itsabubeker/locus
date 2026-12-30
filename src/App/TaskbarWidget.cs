@@ -17,24 +17,31 @@ namespace Locus.App
         private const int MaxChoices = 10;
 
         private readonly Tracker tracker;
+        private readonly AlarmClock alarmClock;
         private readonly Workspace workspace;
         private readonly Preferences preferences;
         private readonly Action<ContextMenu> openMenu;
         private readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
         private readonly DispatcherTimer midnight = new DispatcherTimer(); // The total of today starts again.
         private TaskbarWindow window; // Null while it is turned off.
+        private TaskbarWindow.Look look; // Null until the time of today was read once.
 
         /// <summary>Opens the history. With true, it also opens the entry that is running.</summary>
         public Action<bool> OpenHistory;
 
-        public TaskbarWidget(Tracker tracker, Workspace workspace, Preferences preferences, Action<ContextMenu> openMenu)
+        public Action OpenCountdown;
+
+        public TaskbarWidget(Tracker tracker, AlarmClock alarmClock, Workspace workspace, Preferences preferences, Action<ContextMenu> openMenu)
         {
             this.tracker = tracker;
+            this.alarmClock = alarmClock;
             this.workspace = workspace;
             this.preferences = preferences;
             this.openMenu = openMenu;
             tracker.Changed += Refresh;
             tracker.Ticked += Refresh;
+            alarmClock.Changed += ShowCountdown;
+            alarmClock.Ticked += ShowCountdown;
             workspace.Changed += (s, e) => Refresh();
             preferences.Changed += Refresh;
             midnight.Tick += (s, e) => Refresh();
@@ -81,12 +88,13 @@ namespace Locus.App
                 {
                     ButtonClicked = OnDispatcher(() => tracker.Toggle()),
                     Clicked = OnDispatcher(() => OpenHistory(true)),
+                    CountdownClicked = OnDispatcher(() => OpenCountdown()),
                     RightClicked = OnDispatcher(OpenMenu)
                 };
 
             var entry = tracker.Log.Running;
             var project = entry == null ? null : tracker.ProjectOf(entry);
-            window.Show(new TaskbarWindow.Look
+            look = new TaskbarWindow.Look
             {
                 IsRunning = entry != null,
                 Time = entry != null ? TimeText.Clock(tracker.Log.Elapsed) : TimeText.Short(tracker.Log.Days(DateTime.Today, 1)[0].Total),
@@ -94,7 +102,17 @@ namespace Locus.App
                 Color = Ui.ColorOf(project),
                 // The taskbar has its own theme, and an accent color is always dark enough for white text.
                 IsDark = !1.Equals(Registry.GetValue(ThemeKey, "SystemUsesLightTheme", 0)) || 1.Equals(Registry.GetValue(ThemeKey, "ColorPrevalence", 0))
-            });
+            };
+            ShowCountdown();
+        }
+
+        /// <summary>Without looking up the time of today again.</summary>
+        private void ShowCountdown()
+        {
+            if (window == null || look == null) return;
+            look = look.With(!alarmClock.IsActive ? null : alarmClock.TimeLeft, alarmClock.State == CountdownState.Ringing ? "Time\u2019s up"
+                : alarmClock.State == CountdownState.Paused ? "Countdown, paused" : "Countdown, ends at " + alarmClock.End.ToString("t"));
+            window.Show(look);
         }
 
         private Action OnDispatcher(Action action) { return () => dispatcher.BeginInvoke(action); }
@@ -121,6 +139,7 @@ namespace Locus.App
             }
             menu.AddLine();
             menu.AddItem("History", () => OpenHistory(false));
+            menu.AddItem("Countdown", () => OpenCountdown());
             menu.AddItem("Hide from taskbar", () => SettingsPanel.Try(() => preferences.ShowsTaskbarTimer = false));
             openMenu(menu);
         }

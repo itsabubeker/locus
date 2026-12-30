@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -17,6 +18,7 @@ namespace Locus.App
         private static readonly TimeSpan ShortVisit = TimeSpan.FromMinutes(2);
 
         private const double Gap = 4; // The window has a shadow around it, too.
+        private const string InCorner = "InCorner"; // The tag of the windows in the corner.
 
         private readonly Tracker tracker;
         private readonly Preferences preferences;
@@ -122,12 +124,14 @@ namespace Locus.App
 
         private T Find<T>(string name) { return (T)window.FindName(name); }
 
-        /// <summary>In the corner with the clock, where Windows shows its own messages.</summary>
-        private static void Place(Window window)
+        /// <summary>In the corner with the clock, where Windows shows its own messages. A second message goes above the first.</summary>
+        internal static void Place(Window window)
         {
             var area = SystemParameters.WorkArea;
             window.Left = area.Right - window.ActualWidth - Gap;
-            window.Top = area.Bottom - window.ActualHeight - Gap;
+            window.Tag = InCorner;
+            var others = Application.Current.Windows.OfType<Window>().Where(w => w != window && w.IsVisible && Equals(w.Tag, InCorner));
+            window.Top = others.Select(w => w.Top).Concat(new[] { area.Bottom }).Min() - window.ActualHeight - Gap;
         }
 
         private void Close()
@@ -137,7 +141,7 @@ namespace Locus.App
             if (open != null) open.Close();
         }
 
-        private static IntPtr OnMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        internal static IntPtr OnMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
             if (message != Native.WM_MOUSEACTIVATE) return IntPtr.Zero;
             handled = true;

@@ -80,6 +80,7 @@ namespace Locus.App
             catch (Exception e) { if (!IsFileProblem(e)) throw; } // Only a clean-up. The next start tries again.
             workspace.Changed += (s, e) => Save(store, workspace);
             var tracker = new Tracker(log, workspace);
+            var alarmClock = new AlarmClock(preferences);
 
             // The board needs the GPU to scroll smoothly. In the tray, going without it saves memory.
             RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
@@ -90,7 +91,7 @@ namespace Locus.App
                 {
                     // Closing the board leaves Locus running in the tray.
                     RenderOptions.ProcessRenderMode = RenderMode.Default;
-                    board = new MainWindow(workspace, preferences, images, tracker);
+                    board = new MainWindow(workspace, preferences, images, tracker, alarmClock);
                     board.Window.Closed += (s, e) =>
                     {
                         board = null;
@@ -104,14 +105,19 @@ namespace Locus.App
             };
 
             var capture = new CaptureWindow(workspace, images);
+            Action openCountdown = () => { openBoard(); board.ShowCountdown(); };
             using (store)
             using (var background = new Background(openBoard, capture.Toggle, app.Shutdown, preferences, tracker))
-            using (var widget = new TaskbarWidget(tracker, workspace, preferences, background.OpenMenu)
+            using (var widget = new TaskbarWidget(tracker, alarmClock, workspace, preferences, background.OpenMenu)
             {
+                OpenCountdown = openCountdown,
                 OpenHistory = openRunning => { openBoard(); board.ShowHistory(openRunning); }
             })
             using (new IdleQuestion(tracker, preferences))
+            using (alarmClock)
+            using (new AlarmMessage(alarmClock))
             {
+                background.OpenCountdown = openCountdown;
                 background.TaskbarCreated = widget.Reopen;
                 ThreadPool.RegisterWaitForSingleObject(openSignal,
                     (state, timedOut) => app.Dispatcher.BeginInvoke(openBoard), null, Timeout.Infinite, false);
@@ -120,6 +126,7 @@ namespace Locus.App
                     if (e.Category == UserPreferenceCategory.General) app.Dispatcher.BeginInvoke(new Action(preferences.ApplyTheme));
                 };
                 if (!args.Contains(Preferences.TrayOption)) openBoard();
+                alarmClock.Resume();
                 var result = app.Run();
                 tracker.Quit();
                 return result;

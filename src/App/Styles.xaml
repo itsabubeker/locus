@@ -23,6 +23,20 @@
     <!-- The triangle is a little to the right, so that it looks centered. -->
     <Geometry x:Key="PlayIcon">M5.75,4 L12,8 L5.75,12 Z</Geometry>
     <Geometry x:Key="StopIcon">M5.25,4.25 h5.5 a1,1 0 0 1 1,1 v5.5 a1,1 0 0 1 -1,1 h-5.5 a1,1 0 0 1 -1,-1 v-5.5 a1,1 0 0 1 1,-1 z</Geometry>
+    <Geometry x:Key="PauseIcon">M6,4.5 V11.5 M10,4.5 V11.5</Geometry>
+    <Geometry x:Key="HourglassIcon">M4.25,2.75 H11.75 M4.25,13.25 H11.75 M5.25,2.75 V4.5 C5.25,6.5 8,6.75 8,8 C8,9.25 5.25,9.5 5.25,11.5 V13.25 M10.75,2.75 V4.5 C10.75,6.5 8,6.75 8,8 C8,9.25 10.75,9.5 10.75,11.5 V13.25</Geometry>
+    <!-- Sounds. The names are the ones in Sounds.cs. -->
+    <Geometry x:Key="VolumeIcon">M2.75,6.25 H5 L8,3.75 V12.25 L5,9.75 H2.75 Z M10.5,6 A3,3 0 0 1 10.5,10 M12.25,4.25 A5.5,5.5 0 0 1 12.25,11.75</Geometry>
+    <Geometry x:Key="MuteIcon">M2.75,6.25 H5 L8,3.75 V12.25 L5,9.75 H2.75 Z M10.5,6.25 L13.75,9.75 M13.75,6.25 L10.5,9.75</Geometry>
+    <Geometry x:Key="ChimeIcon">M6.25,11.5 V4 L12.75,2.75 V10.25 M2.75,11.5 a1.75,1.75 0 1 0 3.5,0 a1.75,1.75 0 1 0 -3.5,0 M9.25,10.25 a1.75,1.75 0 1 0 3.5,0 a1.75,1.75 0 1 0 -3.5,0</Geometry>
+    <Geometry x:Key="BellIcon">M4.25,9.75 V6.75 A3.75,3.75 0 0 1 11.75,6.75 V9.75 L13,11.5 H3 Z M6.75,13.75 H9.25</Geometry>
+    <Geometry x:Key="MarimbaIcon">M3,3 V13 M6.33,4.25 V11.75 M9.67,5.5 V10.5 M13,6.5 V9.5</Geometry>
+    <Geometry x:Key="DigitalIcon">M3.75,3.75 h8.5 a1.25,1.25 0 0 1 1.25,1.25 v6 a1.25,1.25 0 0 1 -1.25,1.25 h-8.5 a1.25,1.25 0 0 1 -1.25,-1.25 v-6 a1.25,1.25 0 0 1 1.25,-1.25 z M5.5,6.25 V9.75 M8,6.75 V6.8 M8,9.2 V9.25 M10.5,6.25 V9.75</Geometry>
+    <Geometry x:Key="GongIcon">M2.5,8 a5.5,5.5 0 1 0 11,0 a5.5,5.5 0 1 0 -11,0 M5.75,8 a2.25,2.25 0 1 0 4.5,0 a2.25,2.25 0 1 0 -4.5,0</Geometry>
+    <Geometry x:Key="WindIcon">M2.5,6.25 H8.5 A1.75,1.75 0 1 0 6.75,4.5 M2.5,8.75 H11.75 A1.9,1.9 0 1 1 9.85,10.65 M2.5,11.25 H6.5</Geometry>
+    <Geometry x:Key="RainIcon">M4.75,9 H11.25 A2.25,2.25 0 0 0 11.5,4.55 A3.6,3.6 0 0 0 4.65,4.9 A2.05,2.05 0 0 0 4.75,9 M5.5,11.25 L4.75,13.25 M8.25,11.25 L7.5,13.25 M11,11.25 L10.25,13.25</Geometry>
+    <Geometry x:Key="WavesIcon">M2,5.75 C3.5,4 4.5,4 6,5.75 C7.5,7.5 8.5,7.5 10,5.75 C11.5,4 12.5,4 14,5.75 M2,10.25 C3.5,8.5 4.5,8.5 6,10.25 C7.5,12 8.5,12 10,10.25 C11.5,8.5 12.5,8.5 14,10.25</Geometry>
+    <Geometry x:Key="FireIcon">M8.25,2.25 C8.5,5 12,6 12,9.5 A4,4 0 0 1 4,9.5 C4,7.75 5,7 5.5,5.5 C6.4,6 6.8,6.7 6.9,7.5 C8,6.25 8.5,4.25 8.25,2.25 Z</Geometry>
     <Geometry x:Key="MinimizeIcon">M3.5,8 H12.5</Geometry>
     <Geometry x:Key="MaximizeIcon">M4.75,3.75 h6.5 a1,1 0 0 1 1,1 v6.5 a1,1 0 0 1 -1,1 h-6.5 a1,1 0 0 1 -1,-1 v-6.5 a1,1 0 0 1 1,-1 z</Geometry>
     <Geometry x:Key="RestoreIcon">M4.25,5.5 h5.25 a1,1 0 0 1 1,1 v5.25 a1,1 0 0 1 -1,1 h-5.25 a1,1 0 0 1 -1,-1 v-5.25 a1,1 0 0 1 1,-1 z M6,3.25 H11.5 A1.25,1.25 0 0 1 12.75,4.5 V10</Geometry>
@@ -174,6 +188,26 @@
         <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
         <Setter Property="HorizontalAlignment" Value="Left"/>
     </Style>
+    <!-- The one main button of a page or message. -->
+    <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource FlatButton}">
+        <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Ring" BorderBrush="Transparent" BorderThickness="1.5" CornerRadius="7" Padding="1.5">
+                        <Border x:Name="Back" Background="{DynamicResource AccentFill}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Opacity" Value="0.88"/></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <Style x:Key="BoxIcon" TargetType="Button" BasedOn="{StaticResource Icon}">
         <Setter Property="Background" Value="{DynamicResource Raised}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
@@ -224,6 +258,58 @@
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Back" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Back" Property="Opacity" Value="0.4"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- A length for the countdown. -->
+    <Style x:Key="Preset" TargetType="RadioButton">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Margin" Value="3"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border Background="{DynamicResource Raised}" CornerRadius="5">
+                        <Border x:Name="Back" Background="Transparent" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="5" Padding="4,5,4,6">
+                            <TextBlock Text="{TemplateBinding Content}" Foreground="{DynamicResource Text}" HorizontalAlignment="Center"/>
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Back" Property="Background" Value="{DynamicResource Selected}"/>
+                            <Setter TargetName="Back" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Back" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- A sound: its name is the content, and its icon the tag. -->
+    <Style x:Key="SoundTile" TargetType="RadioButton">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Margin" Value="3"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Back" Background="Transparent" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="5" Padding="4,9,4,7">
+                        <StackPanel>
+                            <Path x:Name="Picture" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Style="{StaticResource IconLines}" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="Label" Text="{TemplateBinding Content}" FontSize="12.5" Foreground="{DynamicResource TextMuted}"
+                                       HorizontalAlignment="Center" Margin="0,5,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Back" Property="Background" Value="{DynamicResource Selected}"/>
+                            <Setter TargetName="Back" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                            <Setter TargetName="Picture" Property="Stroke" Value="{DynamicResource Accent}"/>
+                            <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource Text}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Back" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

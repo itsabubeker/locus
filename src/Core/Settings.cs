@@ -29,6 +29,21 @@ namespace Locus.Core
 
         [DataMember(Name = "awayQuestionOff", Order = 8, EmitDefaultValue = false)] public bool AwayQuestionOff { get; set; }
 
+        /// <summary>One of <see cref="Sounds.Alarms"/>, or "file" for the user's own. Null means the default.</summary>
+        [DataMember(Name = "alarm", Order = 9, EmitDefaultValue = false)] public string Alarm { get; set; }
+
+        [DataMember(Name = "alarmFile", Order = 10, EmitDefaultValue = false)] public string AlarmFile { get; set; }
+
+        /// <summary>From 0 to 100. Null means the default.</summary>
+        [DataMember(Name = "alarmVolume", Order = 11, EmitDefaultValue = false)] public int? AlarmVolume { get; set; }
+
+        /// <summary>One of <see cref="Sounds.Passing"/>. Null means none.</summary>
+        [DataMember(Name = "passingSound", Order = 12, EmitDefaultValue = false)] public string PassingSound { get; set; }
+
+        [DataMember(Name = "passingVolume", Order = 13, EmitDefaultValue = false)] public int? PassingVolume { get; set; }
+
+        [DataMember(Name = "countdown", Order = 14, EmitDefaultValue = false)] public SavedCountdown Countdown { get; set; }
+
         /// <summary>Settings are easy to choose again, so a damaged file just means the defaults.</summary>
         public static Settings Load(string folder)
         {

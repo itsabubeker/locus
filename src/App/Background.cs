@@ -23,6 +23,8 @@ namespace Locus.App
         private readonly MenuItem addTask;
         private readonly MenuItem timer;
         private readonly Tracker tracker;
+
+        public Action OpenCountdown;
         private string tip;
         private int hotKeyId = 1;
 
@@ -37,6 +39,7 @@ namespace Locus.App
             this.quit = quit;
             menu.AddItem("Add task", toggleCapture, preferences.Shortcut.ToString());
             menu.AddItem("Start timer", () => tracker.Toggle());
+            menu.AddItem("Countdown", () => OpenCountdown());
             menu.AddItem("Open Locus", openBoard);
             menu.AddItem("Quit", quit);
             addTask = (MenuItem)menu.Items[0];

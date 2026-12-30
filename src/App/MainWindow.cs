@@ -12,7 +12,7 @@ namespace Locus.App
     /// <summary>The main window: sidebar, heading, shortcuts and undo around the <see cref="Board"/>.</summary>
     sealed class MainWindow
     {
-        private enum View { AllProjects, DoingNow, Overview, History, OneProject }
+        private enum View { AllProjects, DoingNow, Overview, History, Countdown, OneProject }
 
         private readonly Workspace workspace;
         private readonly Window window;
@@ -25,6 +25,8 @@ namespace Locus.App
         private readonly History history;
         private readonly EntryEditor entryEditor;
         private readonly Tracker tracker;
+        private readonly AlarmClock alarmClock;
+        private readonly CountdownPage countdown;
         private readonly Preferences preferences;
         private readonly StackPanel sidebar;
         private readonly Canvas dragLayer;
@@ -44,13 +46,15 @@ namespace Locus.App
         private Project naming;
         private bool isRebuilding;
         private TextBlock clock; // Next to "History" in the sidebar, while the timer runs.
+        private TextBlock timeLeft; // Next to "Countdown", while it is on.
         private Project dropBefore;
         private string pictureVersion = "";
 
         public Window Window { get { return window; } }
 
-        public MainWindow(Workspace workspace, Preferences preferences, ImageStore images, Tracker tracker)
+        public MainWindow(Workspace workspace, Preferences preferences, ImageStore images, Tracker tracker, AlarmClock alarmClock)
         {
+            this.alarmClock = alarmClock;
             this.tracker = tracker;
             this.preferences = preferences;
             this.workspace = workspace;
@@ -85,6 +89,7 @@ namespace Locus.App
                 ProjectMenu = ProjectMenu
             };
             history = new History(tracker, window) { OpenEntry = OpenEntry, DeleteEntry = DeleteEntry };
+            countdown = new CountdownPage(alarmClock, preferences, window);
             entryEditor = new EntryEditor(workspace, tracker, window, CloseOverlay, DeleteEntry);
             jumpBox = new JumpBox(workspace, window, CloseOverlay)
             {
@@ -111,6 +116,8 @@ namespace Locus.App
             workspace.Changed += refresh;
             tracker.Changed += Refresh;
             tracker.Ticked += ShowClock;
+            alarmClock.Changed += ShowCountdownState;
+            alarmClock.Ticked += ShowTimeLeft;
             Action showPreferences = () => { ShowPicture(); ShowEmptyBoard(); };
             preferences.Changed += showPreferences;
             window.Closed += (s, e) =>
@@ -118,6 +125,9 @@ namespace Locus.App
                 workspace.Changed -= refresh;
                 tracker.Changed -= Refresh;
                 tracker.Ticked -= ShowClock;
+                alarmClock.Changed -= ShowCountdownState;
+                alarmClock.Ticked -= ShowTimeLeft;
+                alarmClock.StopPreview();
                 preferences.Changed -= showPreferences;
                 toastTimer.Stop();
                 editor.Commit();
@@ -138,14 +148,20 @@ namespace Locus.App
             project = newProject;
             tag = null;
             if (view == View.History) history.ShowLatest();
+            if (view != View.Countdown) alarmClock.StopPreview();
             Refresh();
             if (view == View.History) Find<UIElement>("History").Appear();
             else if (view == View.Overview) Find<UIElement>("Overview").Appear();
+            else if (view == View.Countdown)
+            {
+                Find<UIElement>("Countdown").Appear();
+                countdown.Focus();
+            }
             else board.Appear();
         }
 
         /// <summary>The other views have no cards.</summary>
-        private bool HasBoard { get { return view != View.Overview && view != View.History; } }
+        private bool HasBoard { get { return view != View.Overview && view != View.History && view != View.Countdown; } }
 
         private void Refresh()
         {
@@ -162,6 +178,15 @@ namespace Locus.App
         {
             Find<UIElement>("Overview").Visibility = Ui.ShowIf(view == View.Overview);
             Find<UIElement>("History").Visibility = Ui.ShowIf(view == View.History);
+            Find<UIElement>("Countdown").Visibility = Ui.ShowIf(view == View.Countdown);
+            if (view == View.Countdown)
+            {
+                countdown.Show();
+                Find<UIElement>("Columns").Visibility = Visibility.Collapsed;
+                Find<TextBlock>("Subtitle").Text = "";
+                ShowEmptyBoard();
+                return;
+            }
             if (view == View.History)
             {
                 history.Show();
@@ -201,7 +226,7 @@ namespace Locus.App
 
         private void ShowEmptyBoard()
         {
-            Find<UIElement>("EmptyBoard").Visibility = Ui.ShowIf(view == View.Overview ? overview.IsEmpty
+            Find<UIElement>("EmptyBoard").Visibility = Ui.ShowIf(view == View.Countdown ? false : view == View.Overview ? overview.IsEmpty
                 : view == View.History ? history.IsEmpty : board.IsEmpty);
             Find<TextBlock>("EmptyTitle").Text = tag != null ? "No tasks here" : view == View.DoingNow ? "Nothing in progress"
                 : view == View.History ? "No time recorded yet" : "Ready when you are";
@@ -225,6 +250,20 @@ namespace Locus.App
             if (view != View.History) return;
             history.Tick();
             ShowToday();
+        }
+
+        /// <summary>Once a second while the countdown runs.</summary>
+        private void ShowTimeLeft()
+        {
+            timeLeft.Text = alarmClock.IsActive ? alarmClock.TimeLeft : "";
+            if (view == View.Countdown) countdown.Tick();
+        }
+
+        /// <summary>Leaves everything else alone: an alarm can ring in the middle of a drag, and a rebuilt sidebar would end it.</summary>
+        private void ShowCountdownState()
+        {
+            timeLeft.Text = alarmClock.IsActive ? alarmClock.TimeLeft : "";
+            if (view == View.Countdown) countdown.Show();
         }
 
         private void ShowPicture()
@@ -251,7 +290,7 @@ namespace Locus.App
                 heading.Children.Add(dot);
             }
             var title = Ui.Text(view == View.OneProject ? Ui.NameOf(project) : view == View.DoingNow ? "Doing now"
-                : view == View.Overview ? "Overview" : view == View.History ? "History" : "All projects", "Heading");
+                : view == View.Overview ? "Overview" : view == View.History ? "History" : view == View.Countdown ? "Countdown" : "All projects", "Heading");
             title.TextTrimming = TextTrimming.CharacterEllipsis;
             title.MaxWidth = 300;
             heading.Children.Add(title);
@@ -317,10 +356,10 @@ namespace Locus.App
             AddRow("All projects", Ui.Symbol("Grid"), "", view == View.AllProjects, View.AllProjects, () => Show(View.AllProjects)).ToolTip = "Ctrl+0";
             AddRow("Doing now", Ui.Symbol("Bolt"), CountText(doing), view == View.DoingNow, View.DoingNow, () => Show(View.DoingNow)).ToolTip = "Ctrl+D";
             AddRow("Overview", Ui.Symbol("Chart"), "", view == View.Overview, View.Overview, () => Show(View.Overview)).ToolTip = "Ctrl+P";
-            clock = Ui.Text(tracker.IsRunning ? TimeText.Clock(tracker.Log.Elapsed) : "", "SmallMuted");
-            clock.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
-            System.Windows.Documents.Typography.SetNumeralAlignment(clock, FontNumeralAlignment.Tabular);
+            clock = RunningTime(tracker.IsRunning ? TimeText.Clock(tracker.Log.Elapsed) : "");
             AddRow("History", Ui.Symbol("Clock"), clock, view == View.History, View.History, () => Show(View.History)).ToolTip = "Ctrl+H";
+            timeLeft = RunningTime(alarmClock.IsActive ? alarmClock.TimeLeft : "");
+            AddRow("Countdown", Ui.Symbol("Hourglass"), timeLeft, view == View.Countdown, View.Countdown, () => Show(View.Countdown)).ToolTip = "Ctrl+M";
 
             var pinned = active.TakeWhile(p => p.Pinned).Count();
             if (pinned > 0) sidebar.Children.Add(new Border { Padding = new Thickness(8, 16, 0, 6), Child = Ui.Text("Pinned", "SmallMuted") });
@@ -359,6 +398,14 @@ namespace Locus.App
                 var row = rows.FirstOrDefault(t => Equals(t.DataContext, focusedItem));
                 if (row != null) row.Focus();
             }
+        }
+
+        private static TextBlock RunningTime(string time)
+        {
+            var text = Ui.Text(time, "SmallMuted");
+            text.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+            System.Windows.Documents.Typography.SetNumeralAlignment(text, FontNumeralAlignment.Tabular);
+            return text;
         }
 
         private Tile TagRow(string name)
@@ -664,6 +711,13 @@ namespace Locus.App
             if (openRunning && tracker.IsRunning) OpenEntry(tracker.Log.Running);
         }
 
+        /// <summary>For the taskbar and the tray.</summary>
+        public void ShowCountdown()
+        {
+            CloseOverlay();
+            Show(View.Countdown);
+        }
+
         private void OpenProjectPanel(Project item)
         {
             OpenOverlay("ProjectPanel");
@@ -717,6 +771,7 @@ namespace Locus.App
             else if (key == Key.D) Show(View.DoingNow);
             else if (key == Key.P) Show(View.Overview);
             else if (key == Key.H) Show(View.History);
+            else if (key == Key.M) Show(View.Countdown);
             else if (key == Key.T) tracker.Switch(board.FocusedTask);
             else if (key == Key.B) ToggleBacklog();
             else if (key == Key.D0 || key == Key.NumPad0) Show(View.AllProjects);

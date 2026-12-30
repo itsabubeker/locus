@@ -1,0 +1,38 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Locus alarm" Width="384" SizeToContent="Height"
+        WindowStartupLocation="Manual" Left="-10000" Top="-10000"
+        WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
+        ShowInTaskbar="False" ShowActivated="False" Topmost="True"
+        Foreground="{DynamicResource Text}" FontFamily="Segoe UI" FontSize="13.5"
+        UseLayoutRounding="True">
+    <!-- The same soft shadow as in CaptureWindow.xaml. -->
+    <Border Background="#06000000" CornerRadius="16" Padding="3">
+        <Border Background="#09000000" CornerRadius="14" Padding="3">
+            <Border Background="#0D000000" CornerRadius="12" Padding="3">
+                <Border Background="#14000000" CornerRadius="10" Padding="3">
+                    <Border Background="{DynamicResource Raised}" BorderBrush="{DynamicResource Line}"
+                            BorderThickness="1" CornerRadius="8" Padding="16,15,16,15">
+                        <StackPanel>
+                            <DockPanel>
+                                <Border Width="40" Height="40" CornerRadius="8" Background="{DynamicResource AccentFill}" Margin="0,0,13,0">
+                                    <Path x:Name="Bell" Data="{DynamicResource BellIcon}" Style="{DynamicResource IconLines}" Stroke="{DynamicResource OnAccent}"
+                                          HorizontalAlignment="Center" RenderTransformOrigin="0.5,0.15"/>
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Time&#x2019;s up" FontSize="17" FontWeight="SemiBold" Margin="0,-3,0,0"/>
+                                    <TextBlock x:Name="Details" Style="{DynamicResource Muted}"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <StackPanel Orientation="Horizontal" Margin="-3,14,0,0">
+                                <Button x:Name="Stop" Content="Stop" Style="{DynamicResource PrimaryButton}" Padding="22,5,22,6"/>
+                                <Button x:Name="More" Content="+5 min" Style="{DynamicResource BoxButton}" Padding="14,5,14,6" Margin="5,0,0,0"/>
+                                <Button x:Name="Repeat" Style="{DynamicResource BoxButton}" Padding="14,5,14,6" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </Border>
+            </Border>
+        </Border>
+    </Border>
+</Window>

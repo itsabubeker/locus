@@ -25,12 +25,21 @@ namespace Locus.App
         {
             public bool IsRunning, IsDark;
             public string Time, Tip;
+            public string Countdown, CountdownTip; // Null while there is none.
             public Color Color;
+
+            public Look With(string countdown, string tip)
+            {
+                var copy = (Look)MemberwiseClone();
+                copy.Countdown = countdown;
+                copy.CountdownTip = tip;
+                return copy;
+            }
         }
 
         private static readonly Brush AlmostClear = Ui.Tint(Colors.Gray, 0.01); // Clicks go through what is fully clear.
 
-        private readonly Geometry play = Ui.Icon("Play"), stop = Ui.Icon("Stop");
+        private readonly Geometry play = Ui.Icon("Play"), stop = Ui.Icon("Stop"), hourglass = Ui.Icon("Hourglass");
         private readonly Dispatcher dispatcher;
         private readonly Thread thread;
 
@@ -38,14 +47,16 @@ namespace Locus.App
         private DockPanel root;
         private Ellipse circle;
         private Path glyph;
-        private TextBlock time;
+        private TextBlock time, timeLeft;
+        private Border countdown;
+        private Path hourglassLines;
         private HwndSource source;
         private Look look;
         private IntPtr taskbar, tray, tasks, hook;
         private Native.WinEventHandler onWinEvent; // Kept here, so that it isn't collected while Windows uses it.
 
         /// <summary>These are called on the thread of the widget.</summary>
-        public Action ButtonClicked, Clicked, RightClicked;
+        public Action ButtonClicked, Clicked, CountdownClicked, RightClicked;
 
         public TaskbarWindow()
         {
@@ -97,8 +108,20 @@ namespace Locus.App
             time = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 1) };
             Typography.SetNumeralAlignment(time, FontNumeralAlignment.Tabular); // So that the width stays the same.
 
+            hourglassLines = new Path { Data = hourglass, Width = 16, Height = 16, StrokeThickness = 1.3, StrokeLineJoin = PenLineJoin.Round, VerticalAlignment = VerticalAlignment.Center };
+            timeLeft = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 0, 1) };
+            Typography.SetNumeralAlignment(timeLeft, FontNumeralAlignment.Tabular);
+            var countdownParts = new StackPanel { Orientation = Orientation.Horizontal };
+            countdownParts.Children.Add(hourglassLines);
+            countdownParts.Children.Add(timeLeft);
+            countdown = new Border { Background = AlmostClear, Padding = new Thickness(8, 0, 6, 0), Child = countdownParts, Visibility = Visibility.Collapsed };
+            countdown.MouseLeftButtonUp += (s, e) => { e.Handled = true; CountdownClicked(); };
+            ToolTipService.SetPlacement(countdown, PlacementMode.Top);
+            ToolTipService.SetVerticalOffset(countdown, -6);
+
             root = new DockPanel { UseLayoutRounding = true };
             TextElement.SetFontFamily(root, new FontFamily("Segoe UI"));
+            root.Children.Add(countdown);
             root.Children.Add(button);
             root.Children.Add(time);
             root.MouseEnter += (s, e) => ShowHover();
@@ -161,6 +184,14 @@ namespace Locus.App
             var text = look.IsDark ? Colors.White : Color.FromRgb(0x1A, 0x1A, 0x1A);
             time.Text = look.Time;
             time.Foreground = Palette.Solid(text);
+            countdown.Visibility = Ui.ShowIf(look.Countdown != null);
+            if (look.Countdown != null)
+            {
+                timeLeft.Text = look.Countdown;
+                timeLeft.Foreground = hourglassLines.Stroke = Palette.Solid(text);
+                if (!Equals(countdown.ToolTip, look.CountdownTip)) countdown.ToolTip = look.CountdownTip;
+                AutomationProperties.SetName(countdown, look.CountdownTip);
+            }
             circle.Fill = look.IsRunning ? Palette.Solid(look.Color) : Ui.Tint(text, 0.08);
             circle.Stroke = look.IsRunning ? null : Ui.Tint(text, 0.35);
             glyph.Data = look.IsRunning ? stop : play;

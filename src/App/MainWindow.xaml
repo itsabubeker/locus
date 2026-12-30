@@ -127,6 +127,60 @@
                 </DockPanel>
             </Border>
 
+            <Border x:Name="Countdown" Grid.Row="1" Style="{DynamicResource ShelfPanel}" Margin="0,8,0,0" Visibility="Collapsed">
+                <Border Background="{DynamicResource Shelf}" CornerRadius="7">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <Grid Background="{DynamicResource ShelfFill}" RenderOptions.ClearTypeHint="Enabled" Margin="10,0"
+                              MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                            <Grid MaxWidth="800" Margin="0,12" VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition Width="300"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Width="280" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Grid x:Name="CountdownFace" Width="240" Height="240" Background="Transparent">
+                                        <StackPanel VerticalAlignment="Center" Margin="16,8,16,0">
+                                            <TextBox x:Name="CountdownTime" Style="{DynamicResource PlainInput}" FontSize="48" FontWeight="SemiBold" TextAlignment="Center"
+                                                     MaxLength="16" AutomationProperties.Name="Time"/>
+                                            <TextBlock x:Name="CountdownNote" Style="{DynamicResource SmallMuted}" TextAlignment="Center" MinHeight="18"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,14">
+                                        <Button x:Name="CountdownMain" Style="{DynamicResource PrimaryButton}" Padding="20,6,22,7" MinWidth="116"/>
+                                        <Button x:Name="CountdownSecond" Style="{DynamicResource BoxButton}" Padding="14,6,14,7" Margin="6,0,0,0"/>
+                                        <Button x:Name="CountdownThird" Style="{DynamicResource BoxButton}" Padding="14,6,14,7" Margin="8,0,0,0"/>
+                                    </StackPanel>
+                                    <!-- Both take the same space, so that nothing moves when it starts. -->
+                                    <Grid>
+                                        <UniformGrid x:Name="CountdownPresets" Columns="4"/>
+                                        <StackPanel x:Name="CountdownMore" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,3"/>
+                                    </Grid>
+                                </StackPanel>
+                                <Border Grid.Column="1" Style="{DynamicResource HistoryCard}" Padding="11,10,11,10" VerticalAlignment="Center">
+                                    <StackPanel>
+                                        <TextBlock Text="Alarm" Style="{DynamicResource Title}" Margin="3,0,0,5"/>
+                                        <UniformGrid x:Name="AlarmSounds" Columns="3"/>
+                                        <Button x:Name="AlarmFile" Style="{DynamicResource BoxButton}" Margin="3,5,3,0" MaxWidth="270" ToolTip="Choose another file"/>
+                                        <DockPanel Margin="4,6,4,0">
+                                            <Path Data="{DynamicResource VolumeIcon}" Style="{DynamicResource Symbol}"/>
+                                            <TextBlock x:Name="AlarmVolumeText" DockPanel.Dock="Right" Style="{DynamicResource SmallMuted}" Width="42" TextAlignment="Right" VerticalAlignment="Center"/>
+                                            <Slider x:Name="AlarmVolume" Maximum="100" SmallChange="5" LargeChange="10" IsMoveToPointEnabled="True" AutomationProperties.Name="Alarm volume"/>
+                                        </DockPanel>
+                                        <TextBlock Text="While the time passes" Style="{DynamicResource Title}" Margin="3,16,0,5"/>
+                                        <UniformGrid x:Name="PassingSounds" Columns="3"/>
+                                        <DockPanel x:Name="PassingVolumeRow" Margin="4,6,4,0">
+                                            <Path Data="{DynamicResource VolumeIcon}" Style="{DynamicResource Symbol}"/>
+                                            <TextBlock x:Name="PassingVolumeText" DockPanel.Dock="Right" Style="{DynamicResource SmallMuted}" Width="42" TextAlignment="Right" VerticalAlignment="Center"/>
+                                            <Slider x:Name="PassingVolume" Maximum="100" SmallChange="5" LargeChange="10" IsMoveToPointEnabled="True" AutomationProperties.Name="Volume while the time passes"/>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Grid>
+                    </ScrollViewer>
+                </Border>
+            </Border>
+
             <Border x:Name="EmptyBoard" Grid.Row="1" Style="{DynamicResource SurfacePanel}" Padding="40,32,40,34" Margin="0,0,0,80"
                     VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
                 <StackPanel>

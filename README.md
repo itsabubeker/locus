@@ -55,6 +55,17 @@ Press `Ctrl+T` to start the timer, and again to stop it. On a selected card it s
 - Time stays with its project when the task moves to another one, and stays in the History when the task is deleted.
 - Entries of less than 10 seconds with nothing filled in are dropped.
 
+### Countdown
+
+Press `Ctrl+M` for a countdown with an alarm. Pick a time, such as 10 min or 1 hour, or click the time and type your own: `25` is minutes, and `1:30`, `1h 20m` and `45s` work too. `Enter` starts it.
+
+- Choose the alarm (chime, bell, marimba, digital, gong or a sound file of your own), and what you hear while the time passes: nothing, a ticking clock, wind, rain, waves or a fire. Each has its own volume. Click a sound to hear it.
+- While it runs, you can pause it or add time. The time left is in the sidebar, and in the taskbar next to the timer.
+- At the end a message comes up above the other windows, also when the board is closed. Stop the alarm there, add 5 minutes, or repeat. After 2 minutes the sound stops, but the message stays.
+- Locus must be running for the alarm to ring; the tray is enough. After a restart, the countdown goes on.
+- The computer doesn't go to sleep by itself while a countdown runs. If you put it to sleep, the alarm rings when it wakes up. More than 5 minutes late, only the message appears.
+- If your own sound file is gone or can't be played, Locus plays the chime.
+
 | Shortcut | Action |
 |---|---|
 | `Ctrl+K` | Find a project or task |
@@ -63,6 +74,7 @@ Press `Ctrl+T` to start the timer, and again to stop it. On a selected card it s
 | `Ctrl+D` | Doing now |
 | `Ctrl+P` | Overview |
 | `Ctrl+H` | History |
+| `Ctrl+M` | Countdown |
 | `Ctrl+T` | Start or stop the timer, or switch it to the selected card |
 | `Ctrl+B` | Open or close the backlog |
 | `Ctrl+N` | New task in the current project |
@@ -104,7 +116,7 @@ Everything is in `%APPDATA%\Locus`:
 | `locus.db` | Projects, tasks and time entries, in an SQLite database. Locus uses the SQLite that is part of Windows. |
 | `backups` | A copy of `locus.db` from before the first change of a day. The last 7 are kept. If `locus.db` is damaged, Locus opens the newest good one. |
 | `images` | Pasted images. When Locus starts, it deletes those that no task, backup or old file uses. |
-| `settings.json`, `background.jpg` | Settings, and the background picture if you chose one. |
+| `settings.json`, `background.jpg` | Settings and the countdown, and the background picture if you chose one. |
 | `before-sqlite` | Your tasks as an older version saved them, in JSON. Locus moved them to `locus.db` and doesn't need this folder any more. |
 
 To go back to a backup, quit Locus and replace `locus.db` with the copy.
@@ -118,7 +130,7 @@ To go back to a backup, quit Locus and replace `locus.db` with the copy.
 - Neutral by default, with one accent. The user's theme and background bring the color. `Palette.cs` works out the rest.
 - Projects come first. The home screen shows every project on one board.
 - Everything works from the keyboard.
-- Smallest footprint possible: one exe, no third-party packages.
+- Smallest footprint possible: one exe, no third-party packages. The sounds are worked out while they play, in `Sounds.cs`.
 
 ## Status
 
@@ -134,3 +146,4 @@ To go back to a backup, quit Locus and replace `locus.db` with the copy.
 - [x] Tasks in an SQLite database, with daily backups
 - [x] Time tracking, with a timer in the taskbar and a history
 - [x] Statistics about time and tasks in the Overview
+- [x] Countdown with an alarm, and sounds while the time passes

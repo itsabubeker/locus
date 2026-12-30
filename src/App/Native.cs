@@ -99,6 +99,43 @@ namespace Locus.App
             return ago > int.MaxValue ? TimeSpan.Zero : TimeSpan.FromMilliseconds(ago);
         }
 
+        // ---- Sound ----
+
+        public const int WAVE_MAPPER = -1, CALLBACK_EVENT = 0x50000, WHDR_DONE = 1;
+
+        [StructLayout(LayoutKind.Sequential, Pack = 2)]
+        public struct WaveFormat
+        {
+            public short Format, Channels;
+            public int SamplesPerSecond, BytesPerSecond;
+            public short BytesPerSample, BitsPerChannel, ExtraSize;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct WaveHeader
+        {
+            public IntPtr Data;
+            public int Length, Recorded;
+            public IntPtr User;
+            public int Flags, Loops;
+            public IntPtr Next, Reserved;
+        }
+
+        // These return zero when they work.
+        [DllImport("winmm.dll")] public static extern int waveOutOpen(out IntPtr output, int device, ref WaveFormat format, IntPtr callback, IntPtr user, int flags);
+        [DllImport("winmm.dll")] public static extern int waveOutPrepareHeader(IntPtr output, IntPtr header, int size);
+        [DllImport("winmm.dll")] public static extern int waveOutUnprepareHeader(IntPtr output, IntPtr header, int size);
+        [DllImport("winmm.dll")] public static extern int waveOutWrite(IntPtr output, IntPtr header, int size);
+        [DllImport("winmm.dll")] public static extern int waveOutReset(IntPtr output);
+        [DllImport("winmm.dll")] public static extern int waveOutClose(IntPtr output);
+
+        private const uint ES_SYSTEM_REQUIRED = 1, ES_CONTINUOUS = 0x80000000;
+
+        [DllImport("kernel32.dll")] private static extern uint SetThreadExecutionState(uint state);
+
+        /// <summary>Keeps the computer from going to sleep by itself. The screen can still turn off. Call it on the same thread each time.</summary>
+        public static void StayAwake(bool isOn) { SetThreadExecutionState(isOn ? ES_CONTINUOUS | ES_SYSTEM_REQUIRED : ES_CONTINUOUS); }
+
         /// <summary>Whether Windows sees a file type, such as ".exe", as one that can run code.</summary>
         [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
         public static extern bool AssocIsDangerous(string extension);

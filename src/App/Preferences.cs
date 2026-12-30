@@ -161,6 +161,61 @@ namespace Locus.App
             }
         }
 
+        // ---- Countdown. Call Save to keep these. ----
+
+        /// <summary>The value of <see cref="Alarm"/> for the user's own file.</summary>
+        public const string FileAlarm = "file";
+
+        public const int DefaultAlarmVolume = 70, DefaultPassingVolume = 50;
+
+        /// <summary>
+        /// One of <see cref="Sounds.Alarms"/>, or <see cref="FileAlarm"/>. This doesn't look for the file: on a network drive that is
+        /// away, that takes half a minute, and the alarm would wait for it. <see cref="FileSound"/> plays the chime when it is gone.
+        /// </summary>
+        public string Alarm
+        {
+            get
+            {
+                if (settings.Alarm == FileAlarm && !string.IsNullOrEmpty(settings.AlarmFile)) return FileAlarm;
+                return (Sounds.Find(Sounds.Alarms, settings.Alarm) ?? Sounds.Alarms[0]).Key;
+            }
+            set { settings.Alarm = value; }
+        }
+
+        public string AlarmFile
+        {
+            get { return settings.AlarmFile; }
+            set { settings.AlarmFile = value; }
+        }
+
+        public bool HasAlarmFile { get { return File.Exists(settings.AlarmFile); } }
+
+        /// <summary>One of <see cref="Sounds.Passing"/>, or null for none.</summary>
+        public string PassingSound
+        {
+            get { return Sounds.Find(Sounds.Passing, settings.PassingSound) == null ? null : settings.PassingSound; }
+            set { settings.PassingSound = value; }
+        }
+
+        /// <summary>From 0 to 100.</summary>
+        public int AlarmVolume
+        {
+            get { return Math.Max(0, Math.Min(100, settings.AlarmVolume ?? DefaultAlarmVolume)); }
+            set { settings.AlarmVolume = value; }
+        }
+
+        public int PassingVolume
+        {
+            get { return Math.Max(0, Math.Min(100, settings.PassingVolume ?? DefaultPassingVolume)); }
+            set { settings.PassingVolume = value; }
+        }
+
+        public SavedCountdown Countdown
+        {
+            get { return settings.Countdown; }
+            set { settings.Countdown = value; }
+        }
+
         public bool TrySetShortcut(Shortcut shortcut)
         {
             if (!Register(shortcut)) return false;
